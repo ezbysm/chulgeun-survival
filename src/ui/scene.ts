@@ -22,6 +22,8 @@ interface Actor {
   frames: string[];
   onSeated: (() => void) | null;
   onDoor: (() => void) | null;
+  /** the last one out: stays in the open, lit elevator */
+  final: (() => void) | null;
 }
 
 export type BubbleKind = 'think' | 'go' | 'stop' | 'talk';
@@ -512,7 +514,7 @@ export class Scene {
     const a: Actor = {
       i, look, carry, where: 'floor', goal: board ? 'board' : 'wait', pending: null, pendingSay: '',
       el: this.floorWalker(look, carry, say, F[0]), mover: null, F, doorHeld: false, waiting: false,
-      anim: 0, frames: ([0, 1, 2, 3] as const).map((f) => walker(look, f, carry)), onSeated: null, onDoor: onDoor ?? null,
+      anim: 0, frames: ([0, 1, 2, 3] as const).map((f) => walker(look, f, carry)), onSeated: null, onDoor: onDoor ?? null, final: null,
     };
     this.actors.set(i, a);
     this.startAnim(a);
@@ -593,6 +595,14 @@ export class Scene {
     window.setTimeout(() => {
       if (gen !== this.gen) return;
       rd.still();
+      if (a.final) {
+        // the last one out: doors stay open, the cab lights up around them
+        rd.el.classList.add('hero');
+        this.doorEl.classList.add('hero');
+        if (this.actors.get(a.i) === a) this.actors.delete(a.i);
+        a.final();
+        return;
+      }
       this.closeElevator(0);
       window.setTimeout(() => {
         rd.stop();
@@ -649,6 +659,17 @@ export class Scene {
       const board = a.pending === 'board';
       window.setTimeout(() => this.goOut(a.i, a.look, a.pendingSay, a.carry, board, a.onDoor ?? undefined), 60);
     }
+  }
+
+  /** The winner leaves last: walk out, switch off the lights at the door, and stop in the open elevator. */
+  finalExit(i: number, look: Look, say: string, onDoor: () => void, onInCab: () => void) {
+    this.speed = 1.5;
+    this.vanish(i); // if they were mid-walk when they won, start the final walk fresh from the desk
+    if (this.models[i]) this.models[i].state = 'work';
+    this.goOut(i, look, say, 'bag', true, onDoor);
+    const a = this.actors.get(i);
+    if (a) a.final = onInCab;
+    else onInCab();
   }
 
   /** Gone without a walk (e.g. during a blackout). */
@@ -709,6 +730,15 @@ export class Scene {
     }, openMs);
   }
 
+  /** A speech bubble beside the elevator door (result screen). */
+  doorSay(text: string) {
+    this.doorEl.querySelector('.hero-say')?.remove();
+    const b = document.createElement('div');
+    b.className = 'hero-say';
+    b.textContent = text;
+    this.doorEl.appendChild(b);
+  }
+
   /** rain streaks on the window (비가 온다) */
   setRain(on: boolean) {
     this.winEl.classList.toggle('raining', on);
@@ -736,21 +766,28 @@ export class Scene {
     this.el.classList.toggle('finale', on);
   }
 
-  reset() {
+  /** @param keepHero keep the last one out standing in the open, lit elevator (result screen) */
+  reset(keepHero = false) {
     this.clearBubbles();
     this.gridEl.querySelectorAll('.walker').forEach((w) => w.remove());
     this.setRain(false);
-    this.doorOpen = 0;
-    this.doorEl.querySelectorAll('.in-walker').forEach((w) => w.remove());
-    this.elevOpen = 0;
-    this.doorEl.classList.remove('elev-open');
+    this.doorOpen = keepHero ? 1 : 0;
+    this.doorEl.querySelectorAll('.in-walker').forEach((w) => {
+      if (!(keepHero && w.classList.contains('hero'))) w.remove();
+    });
+    this.elevOpen = keepHero ? 1 : 0;
+    this.doorEl.classList.toggle('elev-open', keepHero);
+    this.doorEl.classList.toggle('hero', keepHero);
+    this.doorEl.querySelector('.hero-say')?.remove();
     this.gen++;
     this.actors.forEach((a) => {
       clearInterval(a.anim);
       a.el.remove();
     });
     this.actors.clear();
-    this.doorEl.querySelectorAll('.riders > *').forEach((w) => w.remove());
+    this.doorEl.querySelectorAll('.riders > *').forEach((w) => {
+      if (!(keepHero && w.classList.contains('hero'))) w.remove();
+    });
     this.renderDoor();
     this.setFinale(false);
     this.lightsOff(false);

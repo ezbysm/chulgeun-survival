@@ -556,35 +556,53 @@ export class App {
     sound.bgmStop();
     sound.setRain(false);
     this.scene.setFinale(false);
-    this.scene.bubble(w, '…나만 남았네?', 'think', 1800);
+    this.scene.bubble(w, '…나만 남았네?', 'think', 1500);
     const ctrl = this.panel.querySelector('.ctrl');
     if (ctrl) ctrl.innerHTML = `<div class="label" style="flex:1;text-align:center;padding:12px 0">퇴근 정산 중…</div>`;
     window.setTimeout(() => {
-      // lights out: tick, dim, then reveal
-      sound.tick();
-      this.scene.lightsOff(true);
+      if (this.game !== g) return;
+      // the last one out gets up, switches the lights off at the door and takes the elevator
+      this.scene.finalExit(
+        w,
+        lookFor(w),
+        '불 끄고 갈게요…',
+        () => {
+          sound.tick();
+          this.scene.setLights(false);
+          this.scene.lightsOff(true);
+        },
+        () => reveal(350),
+      );
+      // safety net: never get stuck without a result screen
+      window.setTimeout(() => reveal(0), 12000);
+    }, 1500);
+    let revealed = false;
+    const reveal = (ms: number) => {
+      if (revealed || this.game !== g) return;
+      revealed = true;
       window.setTimeout(() => {
-        this.scene.lightsOff(false);
         this.showResult();
         sound.fanfare();
-      }, 650);
-    }, 2000);
+      }, ms);
+    };
   }
 
   private showResult() {
     const g = this.game!;
     const w = g.winner!;
     const winner = g.people[w];
-    this.scene.reset();
+    this.scene.reset(true);
     this.scene.setLights(false);
     this.scene.setPhase('late');
     this.scene.setClock(fmt(g.endTime!), '#e8574a', '경비 아저씨 순찰 중 · 심야');
     g.people.forEach((p, i) => {
       const patch: Partial<DeskModel> =
-        i === w ? { state: 'win', dim: false, standing: false } : { state: 'gone', dim: true, standing: false, memo: { text: '퇴근', time: fmt(p.goneAt!) } };
+        i === w
+          ? { state: 'gone', dim: false, standing: false, memo: { text: '불 끄고 퇴근', time: fmt(g.endTime!) } }
+          : { state: 'gone', dim: true, standing: false, memo: { text: '퇴근', time: fmt(p.goneAt!) } };
       this.scene.updateDesk(i, patch);
     });
-    this.scene.bubble(w, '이것만… 이것만 끝내면…', 'think', 0);
+    this.scene.doorSay('드디어 퇴근…!');
 
     const rank = g.ranking;
     const n = rank.length;

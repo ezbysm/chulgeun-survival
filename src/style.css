@@ -198,3 +198,16 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .door .edoor.l { left: 0; } .door .edoor.r { left: 22px; }
 .door.elev-open .edoor.l { transform: translateX(-20px); } .door.elev-open .edoor.r { transform: translateX(20px); }
 @media (prefers-reduced-motion: reduce) { .door .edoor { transition: none; } }
+
+/* the last one out, spotlit in the open elevator (result screen) */
+.door.hero::before { content: ''; position: absolute; left: -70px; right: -70px; top: -34px; bottom: -20px; background: radial-gradient(closest-side, rgba(255, 207, 61, .85), rgba(255, 207, 61, .35) 55%, rgba(255, 207, 61, 0)); pointer-events: none; animation: hero-pulse 1.6s steps(4) infinite alternate; }
+.door.hero .lobby { filter: brightness(.45) saturate(.7); }
+.door.hero .cab::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse 70% 80% at 50% 30%, rgba(255, 241, 184, .85), rgba(255, 241, 184, .15)); pointer-events: none; mix-blend-mode: screen; }
+.door.hero .in-walker.hero { filter: drop-shadow(0 0 3px #ffcf3d) drop-shadow(0 0 3px #ffcf3d); }
+.door.hero .frame { filter: drop-shadow(0 0 0 #ffcf3d); }
+.door.hero .led { fill: #ffcf3d; }
+@keyframes hero-pulse { from { opacity: .75; } to { opacity: 1; } }
+.hero-say { position: absolute; right: calc(100% + 10px); top: 58px; background: var(--gold); color: var(--ink); border: 3px solid var(--ink); box-shadow: 3px 3px 0 rgba(15, 14, 26, .35); padding: 3px 10px; font-size: 18px; white-space: nowrap; animation: hero-say-in .25s steps(3); z-index: 4; }
+@keyframes hero-say-in { from { transform: scale(.4); } }
+.hero-say::after { content: ''; position: absolute; right: -9px; top: 9px; width: 6px; height: 6px; background: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .door.hero::before { animation: none; } }
