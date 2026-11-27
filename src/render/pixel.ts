@@ -398,21 +398,83 @@ export function walker(look: Look, frame: 0 | 1 | 2 | 3, carry: Carry = 'bag'): 
   return `<svg width="56" height="96" viewBox="0 0 14 24" style="overflow:visible">${s}</svg>`;
 }
 
-export const plant = () =>
-  `<svg width="56" height="96" viewBox="0 0 14 24">${r(3, 18, 8, 6, '#c0573a') + r(3, 18, 8, 1, '#d8704e') + r(9, 19, 2, 5, '#a0472e') + r(3, 23, 8, 1, '#8a3a22') + r(6, 6, 2, 12, '#3e9e52') + r(2, 4, 4, 4, '#5cc46b') + r(2, 4, 2, 1, '#7ad888') + r(8, 2, 4, 5, '#5cc46b') + r(10, 2, 2, 1, '#7ad888') + r(1, 9, 5, 3, '#3e9e52') + r(8, 10, 5, 3, '#3e9e52') + r(5, 0, 3, 4, '#5cc46b') + r(6, 0, 1, 1, '#7ad888') + r(11, 6, 1, 1, '#2f7a3c') + r(3, 7, 1, 1, '#2f7a3c')}</svg>`;
+/** Big floor plant beside the door (14×24 grid, half-pixel detail): a leafy bush in a terracotta pot. */
+export function plant(): string {
+  const GD = '#2f7a3c';
+  const G = '#3e9e52';
+  const GL = '#5cc46b';
+  const GH = '#8ae09a';
+  // one leaf = a pointed oval built from stacked rows, lit from the top-left
+  const leaf = (cx: number, cy: number, w: number, h: number, tilt: -1 | 0 | 1) => {
+    let s = '';
+    const rows = Math.round(h * 2);
+    for (let i = 0; i < rows; i++) {
+      const t = (i + 0.5) / rows;
+      const ww = Math.max(0.5, Math.round(w * Math.sin(Math.PI * t) * 2) / 2);
+      const x = cx - ww / 2 + tilt * (t - 0.5) * 1.5;
+      const y = cy - h / 2 + i * 0.5;
+      s += r(x, y, ww, 0.5, i < rows * 0.45 ? GL : G);
+      if (ww >= 1.5) s += r(x + ww - 0.5, y, 0.5, 0.5, GD, 0.7);
+    }
+    s += r(cx - 0.25, cy - h / 2 + 0.5, 0.5, h - 1, GD, 0.45) + r(cx - w / 2 + 0.5 + (tilt < 0 ? 0.5 : 0), cy - h / 2 + 1, 0.5, 0.5, GH);
+    return s;
+  };
+  let s = '';
+  // dark mass behind the leaves gives the bush its volume
+  s += rr(3, 5, 8, 10, GD) + rr(1.5, 7.5, 11, 5, GD) + rr(2.5, 6, 9, 8, GD) + rr(4.5, 2.5, 5, 4, GD) + r(4, 13.5, 6, 1.5, '#000', 0.15);
+  // stems peeking out
+  s += r(6.75, 13, 0.5, 5, GD) + r(5.5, 14.5, 0.5, 3.5, GD) + r(8, 15, 0.5, 3, GD);
+  // leaves, back row to front row
+  s += leaf(4, 6, 3, 4, -1) + leaf(10, 6, 3, 4, 1) + leaf(7, 3, 3, 4.5, 0);
+  s += leaf(2.75, 10, 3, 4, -1) + leaf(11.25, 10, 3, 4, 1) + leaf(5.5, 8, 3, 4, -1) + leaf(8.5, 8, 3, 4, 1);
+  s += leaf(4.5, 12.5, 3, 3.5, -1) + leaf(9.5, 12.5, 3, 3.5, 1) + leaf(7, 10.5, 3, 4, 0);
+  // sparkles of light on the canopy
+  s += r(6, 1.5, 0.5, 0.5, GH) + r(3, 4.5, 0.5, 0.5, GH) + r(11, 7.5, 0.5, 0.5, GH);
+  // pot: outline, rim, body with bands, soil, floor shadow
+  s += rr(2.5, 16.5, 9, 8, INK, 0.75);
+  s += rr(3, 17, 8, 1.5, '#d8704e') + r(3.5, 17, 7, 0.5, '#f0957a') + r(3.5, 17.5, 7, 0.5, '#4a2e1a') + r(4.5, 17.5, 1, 0.5, '#6e4420');
+  s += r(3.5, 18.5, 7, 5.5, '#c0573a') + r(9, 18.5, 1.5, 5.5, '#a0472e') + r(4, 18.5, 1, 5, '#e0805e', 0.7);
+  s += r(3.5, 20, 7, 0.5, '#a0472e') + r(4, 20, 1, 0.5, '#d8704e') + r(3.5, 22, 7, 0.5, '#a0472e', 0.6) + r(5.5, 21, 2, 0.5, '#e0805e', 0.5);
+  s += r(4, 23.5, 6, 0.5, '#8a3a22') + r(1.5, 23.75, 11, 0.25, '#000', 0.2);
+  return `<svg width="56" height="96" viewBox="0 0 14 24" style="overflow:visible">${s}</svg>`;
+}
 
-/** Cork board with pinned notes — wall decoration during play. */
-export const corkBoard = () =>
-  `<svg width="120" height="84" viewBox="0 0 30 21">${
-    r(0, 0, 30, 21, '#6e4a2e') + r(1, 1, 28, 19, '#c99460') + r(1, 1, 28, 1, '#a8703f') +
-    [[3, 4], [9, 6], [17, 3], [24, 7], [6, 13], [14, 14], [22, 13]].map(([x, y]) => r(x, y, 1, 1, '#a8703f')).join('') +
-    r(3, 3, 7, 6, '#fff1b8') + r(4, 5, 5, 1, '#8a7a3a') + r(4, 7, 3, 1, '#8a7a3a') + r(6, 3, 1, 1, '#e8574a') +
-    r(12, 4, 6, 7, '#f6f1e4') + r(13, 6, 4, 1, '#7a8aa0') + r(13, 8, 4, 1, '#7a8aa0') + r(13, 9, 2, 1, '#7a8aa0') + r(14, 4, 1, 1, '#4f7cd6') +
-    r(20, 3, 7, 5, '#a8e0ff') + r(21, 5, 5, 1, '#4f7cd6') + r(23, 3, 1, 1, '#5cc46b') +
-    r(4, 12, 6, 6, '#ff9ad0') + r(5, 14, 4, 1, '#b04a80') + r(5, 16, 3, 1, '#b04a80') + r(7, 12, 1, 1, '#ffcf3d') +
-    r(19, 11, 8, 7, '#f6f1e4') + r(20, 12, 6, 1, '#e8574a') + r(20, 14, 2, 2, '#5cc46b') + r(23, 14, 3, 1, '#7a8aa0') + r(23, 16, 2, 1, '#7a8aa0') + r(22, 11, 1, 1, '#e8574a') +
-    r(1, 19, 28, 1, '#000', 0.12)
-  }</svg>`;
+/** Cork board with pinned notes — wall decoration during play (30×21 grid, half-pixel detail). */
+export function corkBoard(): string {
+  let s = '';
+  // frame with bevel
+  s += rr(-0.5, -0.5, 31, 22, INK, 0.7) + r(0, 0, 30, 21, '#6e4a2e') + r(0, 0, 30, 0.5, '#a8703f') + r(0, 0, 0.5, 21, '#8b5a2b') + r(29.5, 0, 0.5, 21, '#4a2e1a') + r(0, 20.5, 30, 0.5, '#4a2e1a');
+  s += r(1, 1, 28, 19, '#c99460') + r(1, 1, 28, 0.5, '#8b5a2b', 0.6) + r(1, 1, 0.5, 19, '#8b5a2b', 0.4);
+  // cork texture: deterministic speckles in two tones
+  let seed = 11;
+  for (let i = 0; i < 70; i++) {
+    seed = (seed * 9301 + 49297) % 233280;
+    const x = 1.5 + ((seed % 54) / 2);
+    seed = (seed * 9301 + 49297) % 233280;
+    const y = 1.5 + ((seed % 36) / 2);
+    s += r(x, y, 0.5, 0.5, i % 3 ? '#b07a46' : '#ddb07c');
+  }
+  // pinned items: paper with shadow, lines, pin with highlight
+  const pin = (x: number, y: number, c: string) => rr(x - 0.5, y - 0.5, 1.5, 1.5, c) + r(x - 0.25, y - 0.25, 0.5, 0.5, '#ffffff', 0.7) + r(x + 0.5, y + 1, 0.5, 0.5, '#000', 0.25);
+  const paper = (x: number, y: number, w: number, h: number, c: string, tilt = 0) =>
+    r(x + 0.5, y + 0.5, w, h, '#000', 0.18) + r(x, y, w, h, c) + (tilt ? r(x + w - 1, y + h - 1, 1, 1, shade(c, 0.85)) : '') + r(x, y, w, 0.5, '#ffffff', 0.3);
+  const lines = (x: number, y: number, ws: number[], c: string) => ws.map((w, i) => r(x, y + i, w, 0.5, c)).join('');
+  // sticky note (yellow), to-do list
+  s += paper(2.5, 2.5, 7, 6.5, '#fff1b8', 1) + lines(3.5, 4.5, [5, 4, 3], '#8a7a3a') + r(3.5, 4.5, 0.5, 0.5, '#5cc46b') + r(3.5, 5.5, 0.5, 0.5, '#5cc46b') + pin(6, 3, '#e8574a');
+  // white memo with schedule
+  s += paper(11.5, 3.5, 6.5, 8, '#f6f1e4') + r(12, 4.5, 5.5, 0.5, '#e8574a') + lines(12.5, 6, [4.5, 3.5, 4.5, 2.5], '#7a8aa0') + pin(14.75, 4, '#4f7cd6');
+  // blue card: sprint board
+  s += paper(19.5, 2.5, 8, 5.5, '#a8e0ff') + r(20, 3.5, 7, 0.5, '#4f7cd6') + rr(20.5, 4.5, 2, 2.5, '#ffffff') + rr(23, 4.5, 2, 2.5, '#ffffff') + rr(25.5, 4.5, 1.5, 2.5, '#ffffff') + r(21, 5, 1, 0.5, '#e8574a') + r(23.5, 5, 1, 0.5, '#ffcf3d') + r(25.75, 5, 1, 0.5, '#5cc46b') + pin(23.5, 3, '#5cc46b');
+  // pink note
+  s += paper(3.5, 11.5, 6, 6.5, '#ff9ad0', 1) + lines(4.5, 13.5, [4, 3, 3.5], '#b04a80') + pin(6.5, 12, '#ffcf3d');
+  // calendar page with a circled day
+  s += paper(19, 10.5, 8.5, 8, '#f6f1e4') + r(19, 10.5, 8.5, 1.5, '#e8574a') + r(19.5, 11, 3, 0.5, '#ffffff');
+  for (let row = 0; row < 3; row++) for (let col = 0; col < 5; col++) s += r(20 + col * 1.5, 13 + row * 1.75, 0.5, 0.5, '#7a8aa0');
+  s += rr(24, 14, 1.5, 1.5, '#5cc46b', 0.5) + r(24.5, 14.5, 0.5, 0.5, '#2f7a3c') + pin(23.25, 10.75, '#e8574a');
+  // small photo
+  s += paper(12, 13.5, 4.5, 4.5, '#ffffff') + r(12.5, 14, 3.5, 2.5, '#9fdcf5') + r(12.5, 15.5, 3.5, 1, '#5cc46b') + r(13, 14.5, 0.5, 0.5, '#ffe27a') + pin(14.25, 13.75, '#b06ad6');
+  return `<svg width="120" height="84" viewBox="0 0 30 21" style="overflow:visible">${s}</svg>`;
+}
 
 export const playIcon = (c = '#0f2a15') => `<svg width="24" height="28" viewBox="0 0 6 7">${r(0, 0, 2, 7, c) + r(2, 1, 2, 5, c) + r(4, 2, 2, 3, c)}</svg>`;
 
