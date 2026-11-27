@@ -292,6 +292,9 @@ export class App {
     const g = this.game!;
     this.applyClock();
     sound.setLevel(this.musicLevel());
+    const raining = g.t < g.rainUntil;
+    this.scene.setRain(raining);
+    sound.setRain(raining && !g.done);
     g.people.forEach((p, i) => {
       if (p.state === 'gone') return;
       this.scene.updateDesk(i, {
@@ -366,7 +369,7 @@ export class App {
           sound.chime();
           const gap = 70;
           // hold the clock while the whole office files out
-          this.holdUntil = performance.now() + e.who.length * gap + Math.min(1800, 1800 / this.speedMul) + 300;
+          this.holdUntil = performance.now() + e.who.length * gap + Math.min(2600, 2600 / this.speedMul) + 300;
           this.acc = 0;
           e.who.forEach((i, k) => {
             window.setTimeout(() => {
@@ -387,7 +390,7 @@ export class App {
           break;
         case 'lunchEnd':
           // let the returning crowd reach their desks before the clock moves on
-          this.holdUntil = performance.now() + Math.min(1800, 1800 / this.speedMul) + 200;
+          this.holdUntil = performance.now() + Math.min(2600, 2600 / this.speedMul) + 200;
           this.acc = 0;
           this.scene.banner('오후 업무 시작', '…근데 누가 안 보이는데?', 1800);
           break;
@@ -458,6 +461,7 @@ export class App {
     if (b) b.textContent = this.paused ? '계속하기' : '일시정지';
     if (this.paused) {
       sound.bgmStop();
+      sound.setRain(false);
       this.scene.banner('일시정지', '스페이스바로 계속', 60_000);
     } else {
       sound.bgmStart();
@@ -496,6 +500,7 @@ export class App {
     const w = g.winner!;
     this.stopLoop();
     sound.bgmStop();
+    sound.setRain(false);
     this.scene.setFinale(false);
     this.scene.bubble(w, '…나만 남았네?', 'think', 1800);
     const ctrl = this.panel.querySelector('.ctrl');

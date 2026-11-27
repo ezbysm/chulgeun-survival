@@ -120,6 +120,31 @@ class Sound {
     this.seq([[262, 0.48], [208, 0.36], [233, 0.36], [262, 0.84]], 'triangle', 0.12);
   }
 
+  // ── rain ambience: looping filtered noise ──
+  private rainNode: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  setRain(on: boolean) {
+    if (!this.ctx || !this.noise || !this.master) return;
+    if (on && this.enabled && !this.rainNode) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 1400;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, this.ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.06, this.ctx.currentTime + 1.2);
+      src.connect(lp).connect(gain).connect(this.master);
+      src.start();
+      this.rainNode = { src, gain };
+    } else if ((!on || !this.enabled) && this.rainNode) {
+      const { src, gain } = this.rainNode;
+      gain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.3);
+      src.stop(this.ctx.currentTime + 1.5);
+      this.rainNode = null;
+    }
+  }
+
   // ── soundtrack ──
   setLevel(level: MusicLevel) {
     this.level = level;

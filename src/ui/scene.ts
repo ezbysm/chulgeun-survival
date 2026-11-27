@@ -32,7 +32,6 @@ export class Scene {
   private doorEl!: HTMLDivElement;
   private extraEl!: HTMLDivElement;
   private gridEl!: HTMLDivElement;
-  private walkersEl!: HTMLDivElement;
   private bannerEl!: HTMLDivElement;
   private blackoutEl!: HTMLDivElement;
   private lightsEl!: HTMLDivElement;
@@ -40,6 +39,7 @@ export class Scene {
   private models: DeskModel[] = [];
   private bubbleTimers = new Map<number, number>();
   private phase: Phase | null = null;
+  private cols = 5;
   private doorOpen = 0;
   private bannerTimer = 0;
   /** real-time multiplier for animations (game speed) */
@@ -57,7 +57,6 @@ export class Scene {
         <div class="wall-right"><div class="extra"></div><div class="exit-wrap"><div class="exit">EXIT</div><div class="door"></div></div></div>
       </div>
       <div class="floor"><div class="grid"></div></div>
-      <div class="walkers"></div>
       <div class="banner"></div>
       <div class="lights-off"></div>
       <div class="blackout"></div>`;
@@ -68,7 +67,6 @@ export class Scene {
     this.doorEl = q('.door');
     this.extraEl = q('.extra');
     this.gridEl = q('.grid');
-    this.walkersEl = q('.walkers');
     this.bannerEl = q('.banner');
     this.blackoutEl = q('.blackout');
     this.lightsEl = q('.lights-off');
@@ -138,7 +136,8 @@ export class Scene {
     this.gridEl.style.width = `${w}px`;
     this.gridEl.style.transform = `scale(${s})`;
     this.gridEl.style.setProperty('--fs', String(Math.min(s * 1.04, 1.06)));
-    this.gridEl.style.marginLeft = `${(976 - w) / 2}px`;
+    // leave a clear corridor on the right (under the door) for people walking in and out
+    this.gridEl.style.marginLeft = `${Math.max(0, Math.min((976 - w * s) / 2, 976 - w * s - 64))}px`;
     // few desks: sit them a bit lower instead of hugging the wall
     this.gridEl.style.marginTop = `${Math.max(0, (760 - h * s) / 3)}px`;
     this.deskEls = models.map(() => {
@@ -146,6 +145,9 @@ export class Scene {
       d.className = 'desk';
       return d;
     });
+    this.cols = cols;
+    // rows further down the room sit in front: higher z, so walkers in an aisle pass behind them
+    this.deskEls.forEach((d, i) => (d.style.zIndex = String((Math.floor(i / cols) + 1) * 10)));
     this.gridEl.replaceChildren(...this.deskEls);
     this.deskEls.forEach((_, i) => this.renderDesk(i));
   }
@@ -215,27 +217,50 @@ export class Scene {
   }
 
   // ── walking between a desk and the door ────────────────
-  private deskPoint(i: number): [number, number] | null {
-    const deskEl = this.deskEls[i];
-    if (!deskEl) return null;
-    const sceneBox = this.el.getBoundingClientRect();
-    const scale = sceneBox.width / 1040 || 1;
-    const d = deskEl.getBoundingClientRect();
-    return [(d.left - sceneBox.left) / scale + d.width / scale / 2 - 28, (d.top - sceneBox.top) / scale - 20];
-  }
-  private doorPoint(): [number, number] {
-    const sceneBox = this.el.getBoundingClientRect();
-    const scale = sceneBox.width / 1040 || 1;
-    const b = this.doorEl.getBoundingClientRect();
-    return [(b.left - sceneBox.left) / scale + 24, (b.bottom - sceneBox.top) / scale - 126];
+  // Walkers live inside the desk grid (same stacking context as the desks), so they can
+  // walk along the aisle *behind* their own row — only head and shoulders show above the
+  // monitors — then take the clear corridor on the right up to the door.
+
+  /** client coords → grid's own (unscaled) coords */
+  private toGrid(cx: number, cy: number): [number, number] {
+    const g = this.gridEl.getBoundingClientRect();
+    const k = g.width / this.gridEl.offsetWidth || 1;
+    return [(cx - g.left) / k, (cy - g.top) / k];
   }
 
-  private walk(from: [number, number], to: [number, number], look: Look, say: string, carry: Carry, onEnd: (w: HTMLDivElement, stop: () => void) => void) {
+  private route(i: number): { x: number; y: number; z: number }[] | null {
+    const deskEl = this.deskEls[i];
+    if (!deskEl) return null;
+    const row = Math.floor(i / this.cols);
+    const aisleZ = (row + 1) * 10 - 5;
+    // feet just behind the desk top: the desk itself hides the walker's legs
+    const deskX = deskEl.offsetLeft + deskEl.offsetWidth / 2 - 28;
+    const aisleY = deskEl.offsetTop + 4;
+    const g = this.gridEl.getBoundingClientRect();
+    const floor = (this.gridEl.parentElement as HTMLElement).getBoundingClientRect();
+    const [corrX] = this.toGrid((g.right + floor.right) / 2, 0);
+    const door = this.doorEl.getBoundingClientRect();
+    const [doorX, doorY] = this.toGrid(door.left + door.width / 2, door.bottom);
+    const k = g.width / this.gridEl.offsetWidth || 1;
+    const topY = doorY - (96 + 26) / k;
+    return [
+      { x: deskX, y: aisleY, z: aisleZ },
+      { x: corrX - 28, y: aisleY, z: aisleZ },
+      { x: corrX - 28, y: topY, z: 200 },
+      { x: doorX - 28, y: topY, z: 200 },
+    ];
+  }
+
+  private walk(points: { x: number; y: number; z: number }[], look: Look, say: string, carry: Carry, onEnd: (w: HTMLDivElement, stop: () => void) => void) {
     const w = document.createElement('div');
     w.className = 'walker';
     w.innerHTML = `${say ? `<div class="say">${esc(say)}</div>` : ''}<div class="spr">${walker(look, 0, carry)}</div>`;
-    w.style.transform = `translate(${from[0]}px, ${from[1]}px)`;
-    this.walkersEl.appendChild(w);
+    const at = (p: { x: number; y: number; z: number }) => {
+      w.style.transform = `translate(${p.x}px, ${p.y}px)`;
+      w.style.zIndex = String(p.z);
+    };
+    at(points[0]);
+    this.gridEl.appendChild(w);
     const spr = w.querySelector('.spr')!;
     // pre-render the four walk frames once, then just swap them
     const frames = ([0, 1, 2, 3] as const).map((f) => walker(look, f, carry));
@@ -244,15 +269,30 @@ export class Scene {
       f = (f + 1) % 4;
       spr.innerHTML = frames[f];
     }, 95);
-    const dist = Math.hypot(to[0] - from[0], to[1] - from[1]);
-    const dur = Math.max(450, Math.min(1800, (dist * 2.2) / this.speed));
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        w.style.transitionDuration = `${dur}ms`;
-        w.style.transform = `translate(${to[0]}px, ${to[1]}px)`;
-      }),
-    );
-    window.setTimeout(() => onEnd(w, () => { clearInterval(anim); w.remove(); }), dur);
+    const segs = points.slice(1).map((p, n) => Math.hypot(p.x - points[n].x, p.y - points[n].y));
+    const total = segs.reduce((a, b) => a + b, 0) || 1;
+    const dur = Math.max(700, Math.min(2600, (total * 1.7) / this.speed));
+    const stop = () => {
+      clearInterval(anim);
+      w.remove();
+    };
+    let n = 1;
+    const next = () => {
+      if (!w.isConnected) return clearInterval(anim);
+      if (n >= points.length) return onEnd(w, stop);
+      const p = points[n];
+      const ms = Math.max(1, (dur * segs[n - 1]) / total);
+      // going deeper into the room (lower z) switch layer before moving, otherwise after
+      if (p.z < points[n - 1].z) w.style.zIndex = String(p.z);
+      w.style.transitionDuration = `${ms}ms`;
+      w.style.transform = `translate(${p.x}px, ${p.y}px)`;
+      n++;
+      window.setTimeout(() => {
+        w.style.zIndex = String(p.z);
+        next();
+      }, ms);
+    };
+    requestAnimationFrame(() => requestAnimationFrame(next));
   }
 
   private pulseDoor(ms: number) {
@@ -265,9 +305,9 @@ export class Scene {
   }
 
   walkOut(i: number, look: Look, say: string, onDoor?: () => void, carry: Carry = 'bag') {
-    const from = this.deskPoint(i);
-    if (!from) return;
-    this.walk(from, this.doorPoint(), look, say, carry, (w, stop) => {
+    const pts = this.route(i);
+    if (!pts) return;
+    this.walk(pts, look, say, carry, (w, stop) => {
       const ms = Math.max(350, 700 / this.speed);
       this.pulseDoor(ms);
       onDoor?.();
@@ -278,13 +318,18 @@ export class Scene {
   }
 
   walkIn(i: number, look: Look, say: string, onArrive?: () => void, carry: Carry = 'coffee') {
-    const to = this.deskPoint(i);
-    if (!to) return;
+    const pts = this.route(i);
+    if (!pts) return;
     this.pulseDoor(Math.max(350, 600 / this.speed));
-    this.walk(this.doorPoint(), to, look, say, carry, (_w, stop) => {
+    this.walk(pts.reverse(), look, say, carry, (_w, stop) => {
       stop();
       onArrive?.();
     });
+  }
+
+  /** rain streaks on the window (비가 온다) */
+  setRain(on: boolean) {
+    this.winEl.classList.toggle('raining', on);
   }
 
   // ── overlays ────────────────────────────────────────────
@@ -311,7 +356,8 @@ export class Scene {
 
   reset() {
     this.clearBubbles();
-    this.walkersEl.replaceChildren();
+    this.gridEl.querySelectorAll('.walker').forEach((w) => w.remove());
+    this.setRain(false);
     this.doorOpen = 0;
     this.renderDoor();
     this.setFinale(false);
