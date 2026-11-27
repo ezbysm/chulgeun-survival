@@ -12,6 +12,9 @@ import {
   LUNCH_END,
   LUNCH_ESCAPES,
   LUNCH_LATE_LINES,
+  DINNER_NOTICE,
+  DINNER_BACK,
+  DINNER_BACK_LINES,
   type AttemptDef,
   type AttemptId,
   type CatchDef,
@@ -25,7 +28,7 @@ import {
  * (plus the same participant list and flavor) always replays the same game.
  */
 
-export type PersonState = 'seated' | 'packing' | 'lunch' | 'gone';
+export type PersonState = 'seated' | 'packing' | 'lunch' | 'dinner' | 'gone';
 export interface Person {
   id: number;
   name: string;
@@ -50,6 +53,9 @@ export interface Person {
   lunchBack: number | null;
   /** lunch escapee: minute their escape is noticed */
   escapeAt: number | null;
+  /** team dinner: minute they come back to the office, or go home from the dinner */
+  dinnerBack: number | null;
+  dinnerHome: number | null;
 }
 
 export type LogTag = 'think' | 'try' | 'leave' | 'catch' | 'event';
@@ -65,6 +71,9 @@ export type GameEvent =
   | { type: 'lunchBack'; t: number; who: number; late: boolean; say: string; log: string }
   | { type: 'lunchEnd'; t: number; log: string }
   | { type: 'escape'; t: number; who: number; memo: string; log: string }
+  | { type: 'dinnerNotice'; t: number; log: string }
+  | { type: 'dinnerOut'; t: number; who: number[]; log: string }
+  | { type: 'dinnerBack'; t: number; who: number; say: string; log: string }
   | { type: 'finale'; t: number; log: string }
   | { type: 'end'; t: number; winner: number; endTime: number };
 
@@ -79,6 +88,9 @@ export const LOG_TAG: Record<GameEvent['type'], LogTag> = {
   lunchBack: 'think',
   lunchEnd: 'event',
   escape: 'leave',
+  dinnerNotice: 'event',
+  dinnerOut: 'event',
+  dinnerBack: 'try',
   finale: 'event',
   end: 'event',
 };
@@ -109,6 +121,8 @@ export class Game {
   /** rain: halves leave probability until this minute */
   rainUntil = -1;
   private officeCooldown = 0;
+  /** team dinner (rare): when it is announced, and when the few come back */
+  readonly dinner: { notice: number; back: number } | null;
   private finaleSent = false;
   private readonly baseHazard: number;
   private readonly tuning;
@@ -138,7 +152,12 @@ export class Game {
       lastCatch: null,
       lunchBack: null,
       escapeAt: null,
+      dinnerBack: null,
+      dinnerHome: null,
     }));
+    this.dinner = this.rng.chance(this.tuning.dinner)
+      ? { notice: this.rng.int(DINNER_NOTICE[0], DINNER_NOTICE[1]), back: this.rng.int(DINNER_BACK[0], DINNER_BACK[1]) }
+      : null;
     // Scale the per-person leave hazard so the expected time for everyone but one
     // to leave is roughly constant (~4.5h after 18:00) regardless of team size.
     this.baseHazard = harmonic(names.length - 1) / (200 + 25 * Math.max(0, 6 - names.length));
@@ -175,6 +194,11 @@ export class Game {
           const late = t > LUNCH_END + 5;
           const say = late ? rng.pick(LUNCH_LATE_LINES) : '';
           out.push({ type: 'lunchBack', t, who: p.id, late, say, log: late ? `${p.name}, ${t - LUNCH_END}분 늦게 복귀. "${say}"` : '' });
+        } else if (p.escapeAt === t && this.dinner && this.dinner.notice <= t) {
+          // was about to skip out, but the team dinner got announced: back to the desk after all
+          p.state = 'seated';
+          const say = '회식이라 돌아왔어요…';
+          out.push({ type: 'lunchBack', t, who: p.id, late: true, say, log: `${p.name}, 도망가려다 회식 공지를 보고 ${t - LUNCH_END}분 늦게 복귀` });
         } else if (p.escapeAt === t) {
           const e = rng.pick(LUNCH_ESCAPES);
           p.state = 'gone';
@@ -185,6 +209,25 @@ export class Game {
         }
       }
     }
+
+    // 0b) 팀 회식 — announcement, everyone out at 18:00, a few come back later
+    if (this.dinner) {
+      if (t === this.dinner.notice) out.push({ type: 'dinnerNotice', t, log: '팀 회식 공지! 오늘 18시 전원 회식 — 그 전엔 아무도 못 간다' });
+      if (t === OFF_WORK) out.push(this.startDinner());
+      for (const p of this.people) {
+        if (p.state !== 'dinner') continue;
+        if (p.dinnerBack === t) {
+          p.state = 'seated';
+          p.delayUntil = t + rng.int(15, 40);
+          const say = rng.pick(DINNER_BACK_LINES);
+          out.push({ type: 'dinnerBack', t, who: p.id, say, log: `${p.name}, 회식 끝나고 사무실로 복귀. "${say}"` });
+        } else if (p.dinnerHome === t) {
+          out.push(this.leave(p, 'dinner'));
+          if (this.checkEnd(out)) return out;
+        }
+      }
+    }
+    const atDinner = this.people.some((p) => p.state === 'dinner');
 
     // 1) 혼잣말 — ambience, from the start of the day
     if (rng.chance(0.07)) {
@@ -209,8 +252,8 @@ export class Game {
       }
     }
 
-    // 2) 돌발 상황 — office-wide
-    if (t >= this.officeCooldown && rng.chance(this.tuning.officePerMin)) {
+    // 2) 돌발 상황 — office-wide (not while everyone is out at the team dinner)
+    if (!atDinner && t >= this.officeCooldown && rng.chance(this.tuning.officePerMin)) {
       const left = this.remaining.length;
       const options = OFFICE.filter((o) => t >= o.from && (o.until == null || t < o.until) && left >= o.minLeft);
       if (options.length) {
@@ -248,7 +291,7 @@ export class Game {
       }
 
       // 4) seated: maybe try to leave (from 18:00)
-      if (t < OFF_WORK || t < p.delayUntil) continue;
+      if (p.state !== 'seated' || t < OFF_WORK || t < p.delayUntil) continue;
       if (!rng.chance(this.hazard(p))) continue;
       p.attempts += 1;
       const wasLaptop = p.laptop;
@@ -284,11 +327,29 @@ export class Game {
 
   // ── internals ──────────────────────────────────────────
 
+  private startDinner(): GameEvent {
+    const rng = this.rng;
+    const here = this.people.filter((p) => p.state === 'seated' || p.state === 'packing');
+    // 2–4 people come back to the office (everyone, if that's all there is); the rest go home
+    const back = here.length <= 2 ? here.length : Math.min(here.length, rng.int(2, 4));
+    const returners = rng.shuffle(here).slice(0, back);
+    const base = this.dinner!.back;
+    for (const p of here) {
+      p.state = 'dinner';
+      p.packMode = null;
+      if (returners.includes(p)) p.dinnerBack = base + rng.int(0, 25);
+      else p.dinnerHome = rng.int(OFF_WORK + 60, base - 5);
+    }
+    return { type: 'dinnerOut', t: this.t, who: here.map((p) => p.id), log: `회식 출발! 전원 ${here.length}명 식당으로 — 몇 명은 다시 돌아온대` };
+  }
+
   private startLunch(): GameEvent {
     const rng = this.rng;
     const here = this.people.filter((p) => p.state === 'seated' || p.state === 'packing');
-    // escapees: independent coin flips, but always leave at least two people in the game
-    const maxEscapes = Math.min(2, Math.max(0, here.length - 2));
+    // escapees: independent coin flips, but always leave at least two people in the game —
+    // and nobody runs off once a team dinner has been announced
+    const noticed = this.dinner != null && this.dinner.notice <= this.t;
+    const maxEscapes = noticed ? 0 : Math.min(2, Math.max(0, here.length - 2));
     const escapees = rng
       .shuffle(here)
       .filter(() => rng.chance(this.tuning.lunchEscape))
@@ -420,7 +481,7 @@ export class Game {
       case 'server':
         return 'P4 다운, 퇴근';
       case 'dinner':
-        return '회식 갑니다';
+        return '회식 후 바로 귀가';
       case 'blackout':
         return '정전 틈타 퇴근';
       default:
@@ -456,8 +517,8 @@ export class Game {
         quiet = true;
         break;
       case 'dinner':
-        log = `${n}, 회식 자리로 이동`;
-        say = '회식 가요~';
+        log = `${n}, 회식 끝나고 바로 집으로`;
+        quiet = true;
         break;
       case 'server':
         log = `${n}, Perforce가 죽어서 퇴근`;
@@ -480,7 +541,7 @@ export class Game {
     const out: GameEvent[] = [];
     let affected: number[] = [];
     let log = `${def.title} — ${def.desc}`;
-    const leaveAll = (ps: Person[], mode: 'server' | 'dinner' | 'blackout') => {
+    const leaveAll = (ps: Person[], mode: 'server' | 'blackout') => {
       for (const p of ps) out.push(this.leave(p, mode));
     };
     switch (def.id) {
@@ -514,15 +575,6 @@ export class Game {
         log = `Perforce 서버 다운 — 일을 못 하는 ${ps.map((p) => p.name).join(', ')} 즉시 퇴근`;
         out.push({ type: 'office', t, id: def.id, title: def.title, affected, log });
         leaveAll(ps, 'server');
-        return out;
-      }
-      case 'dinner': {
-        const stay = rng.pick(left);
-        const ps = left.filter((p) => p !== stay);
-        affected = ps.map((p) => p.id);
-        log = `팀 회식 공지 — ${stay.name}만 남기고 전원 회식 출발!`;
-        out.push({ type: 'office', t, id: def.id, title: def.title, affected, log });
-        leaveAll(ps, 'dinner');
         return out;
       }
       case 'blackout': {

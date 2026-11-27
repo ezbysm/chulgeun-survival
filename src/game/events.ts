@@ -10,9 +10,9 @@ export const FLAVORS: { id: Flavor; label: string }[] = [
 type W = Record<Flavor, number>;
 
 /** Per-flavor tuning knobs. */
-export const FLAVOR_TUNING: Record<Flavor, { catchPerMin: number; officePerMin: number; lunchEscape: number }> = {
-  mild: { catchPerMin: 0.12, officePerMin: 0.004, lunchEscape: 0.04 },
-  spicy: { catchPerMin: 0.24, officePerMin: 0.009, lunchEscape: 0.08 },
+export const FLAVOR_TUNING: Record<Flavor, { catchPerMin: number; officePerMin: number; lunchEscape: number; dinner: number }> = {
+  mild: { catchPerMin: 0.12, officePerMin: 0.004, lunchEscape: 0.04, dinner: 0.04 },
+  spicy: { catchPerMin: 0.24, officePerMin: 0.009, lunchEscape: 0.08, dinner: 0.06 },
 };
 
 // ── 점심시간 ─────────────────────────────────────────────
@@ -24,6 +24,13 @@ export const LUNCH_ESCAPES: { memo: string; log: string }[] = [
   { memo: '오후 반차 (급)', log: '점심 먹다가 갑자기 반차를 올렸다' },
   { memo: '병원 갑니다', log: '"병원 좀 다녀올게요"… 그리고 돌아오지 않았다' },
 ];
+// ── 팀 회식 ───────────────────────────────────────────────
+// Rare (rolled once a day). Announced in the late morning/afternoon: from then nobody leaves
+// before 18:00. At 18:00 everyone heads out; later only a few come back to keep working.
+export const DINNER_NOTICE: [number, number] = [10 * 60, 16 * 60];
+export const DINNER_BACK: [number, number] = [19 * 60 + 30, 20 * 60 + 40];
+export const DINNER_BACK_LINES = ['2차는 무리… 일이나 하자', '회식 끝! 이제 진짜 일', '배부르다… 커밋만 하고 갈게요', '대리운전 기다리는 중', '노트북을 두고 갔네'];
+
 export const LUNCH_LATE_LINES = ['배불러…', '줄이 너무 길었어요', '커피 사오느라…', '식곤증 온다'];
 
 // ── 퇴근 시도 ─────────────────────────────────────────────
@@ -87,7 +94,7 @@ export const THINKS: ThinkDef[] = [
 ];
 
 // ── 돌발 상황 ─────────────────────────────────────────────
-export type OfficeId = 'meeting' | 'food' | 'rain' | 'server' | 'dinner' | 'blackout';
+export type OfficeId = 'meeting' | 'food' | 'rain' | 'server' | 'blackout';
 export interface OfficeDef {
   id: OfficeId;
   title: string;
@@ -105,7 +112,6 @@ export const OFFICE: OfficeDef[] = [
   { id: 'food', title: '야식 도착', desc: '무작위 2명 잔류', from: 19 * 60, minLeft: 3, w: { mild: 2, spicy: 2 } },
   { id: 'rain', title: '비가 온다', desc: '모두의 퇴근 속도 절반', from: 14 * 60, minLeft: 2, w: { mild: 2, spicy: 2 } },
   { id: 'server', title: 'Perforce 서버 다운', desc: '일을 못 하니 무작위 3명 즉시 퇴근', from: 18 * 60, minLeft: 5, w: { mild: 1.5, spicy: 1.5 } },
-  { id: 'dinner', title: '팀 회식 공지', desc: '1명만 남기고 전원 퇴근', from: 19 * 60, minLeft: 3, w: { mild: 0.2, spicy: 0.5 } },
   { id: 'blackout', title: '정전!', desc: '불이 다시 켜지자 2명이 사라졌다', from: 18 * 60 + 30, minLeft: 4, w: { mild: 0.4, spicy: 1 } },
 ];
 

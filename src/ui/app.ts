@@ -22,6 +22,7 @@ const TAG_STYLE: Record<LogTag, [string, string]> = {
 
 /** Real milliseconds per game minute at 1x. The quiet daytime runs faster; lunch slows down a bit. */
 const minuteMs = (t: number) => (t >= LUNCH_START - 2 && t < LUNCH_END + 20 ? 70 : t < 17 * 60 ? 40 : 130);
+const DINNER_SAY = ['회식이다~', '고기 먹으러!', '오늘은 법카다', '내일 연차 낼까', '1차만 하고 갈게요'];
 const LUNCH_SAY = ['밥 먹으러~', '점심 뭐 먹지?', '오늘은 국밥', '배고파…', '편의점 갑니다'];
 
 export class App {
@@ -40,6 +41,7 @@ export class App {
   private steamUntil: number[] = [];
   private tiredUntil: number[] = [];
   private nextSeed: number | null = null;
+  private dinnerBackShown = false;
 
   constructor(private root: HTMLElement) {
     this.panel.className = 'panel';
@@ -232,6 +234,7 @@ export class App {
     this.paused = false;
     this.ff = false;
     this.holdUntil = 0;
+    this.dinnerBackShown = false;
     this.scene.reset();
     this.scene.setExtra('board');
     this.scene.setLights(true);
@@ -314,6 +317,7 @@ export class App {
     if (t >= 18 * 60) return 3;
     if (t >= 17 * 60) return 2;
     if (t >= LUNCH_START && t < LUNCH_END) return 1;
+    if (g.people.some((p) => p.state === 'dinner')) return 1;
     return 0;
   }
 
@@ -397,11 +401,46 @@ export class App {
         }
         case 'lunchBack':
           this.scene.walkIn(e.who, look(e.who), e.say, () => {
-            if (this.game !== g || g.people[e.who].state === 'gone') return;
+            // at high speed the walk can finish after the clock moved on (e.g. dinner already started)
+            const st = g.people[e.who].state;
+            if (this.game !== g || (st !== 'seated' && st !== 'packing')) return;
             this.scene.updateDesk(e.who, { state: 'work', memo: null });
             this.steamUntil[e.who] = g.t + 60;
             if (e.late) this.scene.bubble(e.who, e.say, 'think');
           });
+          break;
+        case 'dinnerNotice':
+          this.scene.banner('팀 회식 공지!', '오늘 18시 전원 회식 · 그 전엔 아무도 못 가요', 3200);
+          sound.chime();
+          break;
+        case 'dinnerOut': {
+          this.scene.banner('회식 출발!', '…몇 명은 다시 돌아온대요', 2600);
+          sound.chime();
+          const gap = 70;
+          this.holdUntil = performance.now() + e.who.length * gap + Math.min(3200, 3200 / this.speedMul) + 300;
+          this.acc = 0;
+          e.who.forEach((i, k) => {
+            window.setTimeout(() => {
+              if (this.game !== g || g.people[i].state !== 'dinner') return;
+              this.scene.updateDesk(i, { state: 'away', standing: false, memo: { text: '회식 중', time: '18:00~' } });
+              this.scene.walkOut(i, look(i), k % 3 === 0 ? DINNER_SAY[k % DINNER_SAY.length] : '', undefined, 'bag');
+            }, k * gap);
+          });
+          break;
+        }
+        case 'dinnerBack':
+          if (!this.dinnerBackShown) {
+            this.dinnerBackShown = true;
+            this.scene.banner('회식 끝', '…그런데 몇 명이 사무실로 돌아왔다', 2400);
+          }
+          this.scene.walkIn(e.who, look(e.who), e.say, () => {
+            // at high speed the walk can finish after the clock moved on (e.g. dinner already started)
+            const st = g.people[e.who].state;
+            if (this.game !== g || (st !== 'seated' && st !== 'packing')) return;
+            this.scene.updateDesk(e.who, { state: 'work', memo: null });
+            this.tiredUntil[e.who] = g.t + 60;
+            this.scene.bubble(e.who, e.say, 'think');
+          }, 'none');
           break;
         case 'lunchEnd':
           // let the returning crowd reach their desks before the clock moves on

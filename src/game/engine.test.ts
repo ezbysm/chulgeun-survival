@@ -79,6 +79,45 @@ describe('office events', () => {
   });
 });
 
+describe('team dinner', () => {
+  const dinnerSeeds = (n: number, flavor: 'mild' | 'spicy', want: number) => {
+    const out: number[] = [];
+    for (let seed = 0; out.length < want && seed < 20000; seed++) if (new Game(names(n), flavor, seed).dinner) out.push(seed);
+    return out;
+  };
+
+  it('is rare (a few percent of games)', () => {
+    for (const f of ['mild', 'spicy'] as const) {
+      let hits = 0;
+      for (let seed = 0; seed < 4000; seed++) if (new Game(names(10), f, seed).dinner) hits++;
+      expect(hits / 4000).toBeGreaterThan(0.01);
+      expect(hits / 4000).toBeLessThan(0.1);
+    }
+  });
+
+  it('nobody leaves between the announcement and 18:00; everyone goes; a few come back', () => {
+    for (const n of [3, 8, 20]) {
+      for (const seed of dinnerSeeds(n, 'spicy', 60)) {
+        const g = new Game(names(n), 'spicy', seed);
+        const { notice } = g.dinner!;
+        let goneAtNotice = -1;
+        while (g.t < 18 * 60 && !g.done) {
+          g.step();
+          if (g.t === notice) goneAtNotice = g.goneCount;
+          if (g.t >= notice) expect(g.goneCount).toBe(goneAtNotice);
+        }
+        const here = g.remaining.length;
+        expect(g.people.filter((p) => p.state === 'dinner').length).toBe(here);
+        const ev = g.runToEnd();
+        const back = ev.filter((e) => e.type === 'dinnerBack').map((e) => (e as { who: number }).who);
+        expect(back.length).toBeGreaterThanOrEqual(Math.min(2, here));
+        expect(back.length).toBeLessThanOrEqual(4);
+        expect(back).toContain(g.winner);
+      }
+    }
+  });
+});
+
 describe('lunch', () => {
   it('everyone leaves at 12:00 and returns (or escapes) by 13:45', () => {
     let escapes = 0;
