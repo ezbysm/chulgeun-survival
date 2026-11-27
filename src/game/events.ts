@@ -58,7 +58,7 @@ export const CATCHES: CatchDef[] = [
   { id: 'call', text: '잠깐만요!', delay: [25, 40], w: { mild: 3, spicy: 3, rtl: 2 } },
   { id: 'fail', text: '야간 regression FAIL', delay: [90, 130], w: { mild: 0.3, spicy: 1.2, rtl: 3.5 } },
   { id: 'timing', text: 'timing violation 발견', delay: [40, 60], w: { mild: 0.3, spicy: 1, rtl: 3 } },
-  { id: 'pr', text: 'PR 리뷰 요청 도착', delay: [15, 25], w: { mild: 1.2, spicy: 1.5, rtl: 3 } },
+  { id: 'pr', text: 'JIRA 긴급 확인 요청', delay: [15, 25], w: { mild: 1.2, spicy: 1.5, rtl: 3 } },
   { id: 'elevator', text: '엘리베이터 앞 호출', delay: [20, 35], w: { mild: 2, spicy: 2, rtl: 1.5 } },
 ];
 

@@ -323,8 +323,9 @@ export class Game {
 
   private catchChance(): number {
     const left = this.remaining.length;
-    // fewer people left → fewer catches, so the game doesn't drag on
-    const crowd = Math.min(1, Math.max(0.45, (left - 1) / 6));
+    // fewer people left → slightly more catches: the last few get held back a bit more
+    // (7+ left: ×1, then +8% per person gone: 6 → ×1.08 … 2 → ×1.40)
+    const crowd = 1 + 0.08 * Math.max(0, 7 - left);
     const late = this.t > 23 * 60 ? 0.5 : 1;
     return this.tuning.catchPerMin * WALK_SCALE * crowd * late;
   }
@@ -397,7 +398,7 @@ export class Game {
         log = `${n}, 퇴근 직전 timing violation 발견`;
         break;
       case 'pr':
-        log = `${n}에게 PR 리뷰 요청 도착`;
+        log = `${n}에게 JIRA 긴급 확인 요청 도착`;
         break;
       case 'elevator':
         log = `${n}, 엘리베이터 앞에서 호출받고 자리로 복귀`;
@@ -565,7 +566,7 @@ const CATCH_PHRASE: Record<CatchDef['id'], string> = {
   call: '"잠깐만요!" 하는 목소리가 들렸다',
   fail: '"야간 regression FAIL" 알림이 도착했다',
   timing: 'timing violation이 발견됐다',
-  pr: 'PR 리뷰 요청이 도착했다',
+  pr: 'JIRA 긴급 확인 요청이 도착했다',
   elevator: '엘리베이터 앞에서 호출이 왔다',
 };
 
