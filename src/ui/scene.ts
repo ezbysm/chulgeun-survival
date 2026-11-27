@@ -1,4 +1,4 @@
-import { win, deskSvg, door, walker, plant, corkBoard, SCENE, type Carry, type DeskLook, type Look } from '../render/pixel';
+import { win, deskSvg, doorLobby, doorPanel, doorFrame, walker, plant, corkBoard, SCENE, type Carry, type DeskLook, type Look } from '../render/pixel';
 import type { Phase } from '../game/time';
 
 export type BubbleKind = 'think' | 'go' | 'stop' | 'talk';
@@ -65,6 +65,7 @@ export class Scene {
     this.clockEl = q('.clock');
     this.captionEl = q('.caption');
     this.doorEl = q('.door');
+    this.doorEl.innerHTML = `<div class="lobby"></div><div class="opening"><div class="inside"></div><div class="gpanel l">${doorPanel('l')}</div><div class="gpanel r">${doorPanel('r')}</div></div><div class="frame"></div>`;
     this.extraEl = q('.extra');
     this.gridEl = q('.grid');
     this.bannerEl = q('.banner');
@@ -118,8 +119,15 @@ export class Scene {
     this.el.classList.toggle('lights-out', !on);
   }
 
+  private doorNight: boolean | null = null;
   private renderDoor() {
-    this.doorEl.innerHTML = door(!!this.phase && SCENE[this.phase].night, this.doorOpen > 0);
+    const night = !!this.phase && SCENE[this.phase].night;
+    if (night !== this.doorNight) {
+      this.doorNight = night;
+      this.doorEl.querySelector('.lobby')!.innerHTML = doorLobby(night);
+      this.doorEl.querySelector('.frame')!.innerHTML = doorFrame(night);
+    }
+    this.doorEl.classList.toggle('open', this.doorOpen > 0);
   }
 
   // ── desks ───────────────────────────────────────────────
@@ -251,7 +259,7 @@ export class Scene {
     ];
   }
 
-  private walk(points: { x: number; y: number; z: number }[], look: Look, say: string, carry: Carry, onEnd: (w: HTMLDivElement, stop: () => void) => void) {
+  private walk(points: { x: number; y: number; z: number }[], look: Look, say: string, carry: Carry, onEnd: (w: HTMLDivElement, stop: () => void) => void, onSegment?: (n: number, ms: number) => void) {
     const w = document.createElement('div');
     w.className = 'walker';
     w.innerHTML = `${say ? `<div class="say">${esc(say)}</div>` : ''}<div class="spr">${walker(look, 0, carry)}</div>`;
@@ -282,6 +290,7 @@ export class Scene {
       if (n >= points.length) return onEnd(w, stop);
       const p = points[n];
       const ms = Math.max(1, (dur * segs[n - 1]) / total);
+      onSegment?.(n, ms);
       // going deeper into the room (lower z) switch layer before moving, otherwise after
       if (p.z < points[n - 1].z) w.style.zIndex = String(p.z);
       w.style.transitionDuration = `${ms}ms`;
@@ -295,36 +304,120 @@ export class Scene {
     requestAnimationFrame(() => requestAnimationFrame(next));
   }
 
-  private pulseDoor(ms: number) {
+  private openDoor() {
     this.doorOpen++;
     this.renderDoor();
+  }
+  private closeDoor(after: number) {
     window.setTimeout(() => {
       this.doorOpen = Math.max(0, this.doorOpen - 1);
       this.renderDoor();
-    }, ms);
+    }, after);
+  }
+
+  /**
+   * A copy of the walker drawn *inside* the doorway — between the lobby and the glass
+   * panels — so stepping through the door reads as going behind the glass, not through it.
+   */
+  private insideWalker(look: Look, carry: Carry, fromEl?: HTMLElement): { el: HTMLDivElement; k: number; x: number; y: number } {
+    const inside = this.doorEl.querySelector('.inside') as HTMLDivElement;
+    const ib = inside.getBoundingClientRect();
+    const unit = ib.width / 88 || 1; // client px per door px
+    const gb = this.gridEl.getBoundingClientRect();
+    const k = gb.width / this.gridEl.offsetWidth / unit || 1; // walker scale in door px
+    let x: number;
+    let y: number;
+    if (fromEl) {
+      const fb = (fromEl.querySelector('.spr') as HTMLElement).getBoundingClientRect();
+      x = (fb.left - ib.left) / unit;
+      y = (fb.top - ib.top) / unit;
+    } else {
+      x = 44 - 28 * k;
+      y = 136 - 96 * k - 4;
+    }
+    const el = document.createElement('div');
+    el.className = 'in-walker';
+    el.innerHTML = walker(look, 0, carry);
+    el.style.transform = `translate(${x}px, ${y}px) scale(${k})`;
+    inside.appendChild(el);
+    return { el, k, x, y };
   }
 
   walkOut(i: number, look: Look, say: string, onDoor?: () => void, carry: Carry = 'bag') {
     const pts = this.route(i);
     if (!pts) return;
-    this.walk(pts, look, say, carry, (w, stop) => {
-      const ms = Math.max(350, 700 / this.speed);
-      this.pulseDoor(ms);
-      onDoor?.();
-      w.style.transitionDuration = '250ms';
-      w.style.opacity = '0';
-      window.setTimeout(stop, ms);
-    });
+    let opened = false;
+    const open = () => {
+      if (!opened) {
+        opened = true;
+        this.openDoor();
+      }
+    };
+    this.walk(
+      pts,
+      look,
+      say,
+      carry,
+      (w, stop) => {
+        open();
+        onDoor?.();
+        // hand over to a walker behind the glass, who heads off into the lobby
+        const iw = this.insideWalker(look, carry, w);
+        stop();
+        const ms = Math.max(380, 900 / this.speed);
+        const frames = ([0, 1, 2, 3] as const).map((f) => walker(look, f, carry));
+        let f = 0;
+        const anim = window.setInterval(() => (iw.el.innerHTML = frames[(f = (f + 1) % 4)]), 95);
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            iw.el.style.transitionDuration = `${ms}ms`;
+            iw.el.style.transform = `translate(${44 - 28 * iw.k * 0.72}px, ${iw.y - 18}px) scale(${iw.k * 0.72})`;
+            iw.el.style.opacity = '0';
+          }),
+        );
+        window.setTimeout(() => {
+          clearInterval(anim);
+          iw.el.remove();
+        }, ms + 50);
+        this.closeDoor(ms * 0.6 + 250);
+      },
+      // the sensor sees them coming: open as they walk up the corridor's last stretch
+      (n, ms) => {
+        if (n === pts.length - 1) open();
+        else if (n === pts.length - 2) window.setTimeout(open, Math.max(0, ms - 450));
+      },
+    );
   }
 
   walkIn(i: number, look: Look, say: string, onArrive?: () => void, carry: Carry = 'coffee') {
     const pts = this.route(i);
     if (!pts) return;
-    this.pulseDoor(Math.max(350, 600 / this.speed));
-    this.walk(pts.reverse(), look, say, carry, (_w, stop) => {
-      stop();
-      onArrive?.();
-    });
+    this.openDoor();
+    // appear deep in the lobby behind the glass, walk up to the threshold, then step out
+    const iw = this.insideWalker(look, carry);
+    const k = iw.k;
+    iw.el.style.transform = `translate(${44 - 28 * k * 0.72}px, ${iw.y - 18}px) scale(${k * 0.72})`;
+    iw.el.style.opacity = '0';
+    const ms = Math.max(350, 800 / this.speed);
+    const frames = ([0, 1, 2, 3] as const).map((f) => walker(look, f, carry));
+    let f = 0;
+    const anim = window.setInterval(() => (iw.el.innerHTML = frames[(f = (f + 1) % 4)]), 95);
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        iw.el.style.transitionDuration = `${ms}ms`;
+        iw.el.style.transform = `translate(${iw.x}px, ${iw.y}px) scale(${k})`;
+        iw.el.style.opacity = '1';
+      }),
+    );
+    window.setTimeout(() => {
+      clearInterval(anim);
+      iw.el.remove();
+      this.walk(pts.reverse(), look, say, carry, (_w, stop) => {
+        stop();
+        onArrive?.();
+      });
+      this.closeDoor(Math.max(400, 700 / this.speed));
+    }, ms);
   }
 
   /** rain streaks on the window (비가 온다) */
@@ -359,6 +452,7 @@ export class Scene {
     this.gridEl.querySelectorAll('.walker').forEach((w) => w.remove());
     this.setRain(false);
     this.doorOpen = 0;
+    this.doorEl.querySelectorAll('.in-walker').forEach((w) => w.remove());
     this.renderDoor();
     this.setFinale(false);
     this.lightsOff(false);

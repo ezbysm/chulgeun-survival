@@ -345,18 +345,64 @@ export function deskSvg(d: DeskLook): string {
   return `<svg width="150" height="108" viewBox="0 0 50 36">${s}</svg>`;
 }
 
-// ── door ──────────────────────────────────────────────────
-export function door(night: boolean, open: boolean): string {
-  if (open)
-    return `<svg width="104" height="168" viewBox="0 0 26 42">${r(0, 0, 26, 42, '#1d1b2e') + r(0, 0, 26, 2, '#6e4a2e') + r(0, 0, 2, 42, '#6e4a2e') + r(24, 0, 2, 42, '#6e4a2e') + r(10, 4, 14, 38, '#2b2840') + r(14, 8, 6, 34, '#45406a', 0.5) + r(12, 6, 10, 0.5, '#fffbe8', 0.35) + r(10, 30, 14, 12, '#f29a6b', 0.35) + r(3, 2, 6, 40, '#a8703f') + r(8.5, 2, 0.5, 40, '#7a4e25') + r(3, 2, 0.5, 40, '#c08a50') + rr(4, 5, 4, 12, '#8b5a2b') + rr(4, 22, 4, 16, '#8b5a2b') + r(4.5, 5, 3, 0.5, '#c08a50') + r(4.5, 22, 3, 0.5, '#c08a50')}</svg>`;
-  const c = night ? ['#2a1e14', '#4a3424', '#3a281a', '#0f0e24', '#8a7a3a', '#5a4030'] : ['#6e4a2e', '#a8703f', '#8b5a2b', '#9fdcf5', '#ffcf3d', '#c08a50'];
-  return `<svg width="104" height="168" viewBox="0 0 26 42">${
-    r(0, 0, 26, 42, c[0]) + r(0.5, 0.5, 25, 0.5, c[5], 0.5) + r(2, 2, 22, 40, c[1]) + r(2, 2, 22, 0.5, c[5]) + r(2, 2, 0.5, 40, c[5]) + r(23.5, 2, 0.5, 40, c[0]) +
-    rr(4, 4, 18, 14, c[2]) + r(4.5, 4, 17, 0.5, '#000', 0.15) + r(4.5, 17.5, 17, 0.5, c[5], 0.6) + rr(6, 6, 14, 8, c[3]) + r(7, 7, 1.5, 4, '#ffffff', night ? 0.08 : 0.45) + r(9, 7, 0.5, 2, '#ffffff', night ? 0.05 : 0.3) + r(6, 13.5, 14, 0.5, '#000', 0.2) + r(6, 6, 14, 0.5, '#000', 0.15) +
-    rr(4, 22, 18, 17, c[2]) + r(4.5, 22, 17, 0.5, '#000', 0.15) + r(4.5, 38.5, 17, 0.5, c[5], 0.6) + r(6, 24, 14, 13, '#000', 0.05) + r(6, 24, 14, 0.5, '#000', 0.08) +
-    rr(18.5, 19.5, 4, 2.5, c[4]) + r(19, 19.5, 2, 0.5, '#ffffff', 0.5) + r(19, 21.5, 3, 0.5, '#000', 0.25) + rr(18, 23, 1, 2, c[4], 0.7) +
-    r(2, 38, 22, 4, night ? '#3a3456' : '#b8b0a0') + r(2, 38, 22, 0.5, '#ffffff', 0.2) + r(2, 41.5, 22, 0.5, '#000', 0.15)
-  }</svg>`;
+// ── automatic sliding glass door ─────────────────────────
+// Built in layers so the panels can slide and people can walk *behind* the glass:
+//   lobby (88×136, behind)  →  people inside  →  two glass panels (44×136 each)  →  steel frame (104×168)
+// All on the door's 26×42 unit grid (4px units, half-pixel detail).
+
+/** The elevator lobby seen through the doorway (22×34 units). */
+export function doorLobby(night: boolean): string {
+  const wall = night ? '#3a3858' : '#dfe3ec';
+  const wallD = night ? '#2e2c48' : '#c8cede';
+  const floor = night ? '#2a2840' : '#a8b0c0';
+  let s = r(0, 0, 22, 34, wall) + r(0, 0, 22, 1, wallD);
+  // ceiling light and its pool
+  s += rr(5, 0.5, 12, 1, '#fffbe8') + r(4, 1.5, 14, 1, '#fffbe8', night ? 0.25 : 0.35) + r(3, 2.5, 16, 1, '#fffbe8', night ? 0.12 : 0.18);
+  // elevator: frame, doors, seam, floor indicator, call button
+  s += rr(4.5, 6, 13, 21, '#7a8498') + r(5.5, 7, 11, 20, '#b8c0d0') + r(5.5, 7, 0.5, 20, '#d8dde8') + r(10.75, 7, 0.5, 20, '#6e7a90') + r(11.25, 7, 0.5, 20, '#d8dde8') + r(16, 7, 0.5, 20, '#8a94a8');
+  s += rr(7.5, 3, 7, 2.5, '#1d1b2e') + r(8.5, 3.75, 1, 1, '#ff6a5a') + r(10, 3.75, 0.5, 1, '#ff6a5a') + r(11, 3.75, 1, 0.5, '#ff6a5a') + r(11, 4.25, 0.5, 0.5, '#ff6a5a') + r(13, 3.75, 0.5, 1, '#5cf08a');
+  s += rr(18.5, 14, 2, 3.5, '#6e7a90') + rr(19, 14.5, 1, 1, '#ffcf3d') + r(19, 16, 1, 1, '#d8dde8');
+  // skirting and tiled floor in perspective
+  s += r(0, 26.5, 22, 0.5, wallD) + r(0, 27, 22, 7, floor) + r(0, 27, 22, 0.5, '#000', 0.15);
+  for (const [y, o] of [[29, 0.12], [31.5, 0.1]] as [number, number][]) s += r(0, y, 22, 0.5, '#000', o);
+  for (const x of [3, 8, 14, 19]) s += r(x, 27.5, 0.5, 6.5, '#000', 0.08);
+  s += r(6, 27.5, 10, 0.5, '#ffffff', night ? 0.05 : 0.25); // light reflection
+  // a lobby plant in the corner
+  s += rr(1, 21, 3, 6, '#3e9e52') + r(1.5, 21.5, 1, 1, '#5cc46b') + rr(1, 24.5, 3, 2.5, '#c0573a');
+  return `<svg width="88" height="136" viewBox="0 0 22 34">${s}</svg>`;
+}
+
+/** One glass panel (11×34 units). `side` decides where the meeting edge is. */
+export function doorPanel(side: 'l' | 'r'): string {
+  const rail = '#9aa4b8';
+  const meet = side === 'l' ? 10.5 : 0;
+  let s = r(0, 0, 11, 34, '#bfe3f0', 0.3) + r(0, 0, 11, 34, '#ffffff', 0.06);
+  // rails and stiles
+  s += r(0, 0, 11, 1, rail) + r(0, 0, 11, 0.5, '#c8d0dc') + r(0, 33, 11, 1, rail) + r(0, 0, 0.5, 34, rail) + r(10.5, 0, 0.5, 34, rail) + r(meet, 0, 0.5, 34, '#6e7a90');
+  // diagonal glare streaks (stepped)
+  for (let k = 0; k < 7; k++) s += r(2 + k * 0.5, 4 + k, 1, 1, '#ffffff', 0.4) + r(4.5 + k * 0.5, 4 + k, 0.5, 1, '#ffffff', 0.25);
+  s += r(2, 24, 0.5, 4, '#ffffff', 0.25) + r(2.5, 23, 0.5, 1, '#ffffff', 0.2);
+  // safety dots band (so nobody walks into the glass)
+  for (let x = 1.5; x < 10; x += 1.5) s += r(x, 17, 0.75, 0.75, '#ffffff', 0.85);
+  s += r(1, 18.25, 9, 0.25, '#ffffff', 0.4);
+  return `<svg width="44" height="136" viewBox="0 0 11 34">${s}</svg>`;
+}
+
+/** Steel frame, header with motion sensor, threshold (26×42 units, transparent doorway). */
+export function doorFrame(night: boolean): string {
+  const st = night ? '#4a5066' : '#7a8498';
+  const stL = night ? '#5e6680' : '#9aa4b8';
+  const stD = night ? '#363a4e' : '#5a6478';
+  let s = '';
+  // sides
+  s += r(0, 0, 2, 42, st) + r(24, 0, 2, 42, st) + r(0.5, 6, 0.5, 34, stL) + r(1.5, 6, 0.5, 34, stD) + r(24, 6, 0.5, 34, stD) + r(25, 6, 0.5, 34, stL);
+  // header + sensor (LED colour is driven by CSS: .door.open .led)
+  s += r(0, 0, 26, 6, st) + r(0, 0, 26, 0.5, stL) + r(0, 5.5, 26, 0.5, stD) + r(2, 6, 22, 0.5, '#000', 0.3);
+  s += rr(10, 1.5, 6, 3, '#2a3344') + rr(11, 2.25, 3, 1.5, '#1d1b2e') + r(11.5, 2.5, 1, 0.5, '#5a6478') + `<rect class="led" x="14.75" y="2.5" width="0.75" height="0.75"/>`;
+  s += r(3, 2.5, 5, 0.5, stD) + r(18, 2.5, 5, 0.5, stD); // header seams
+  // threshold track
+  s += r(0, 40, 26, 2, '#8a94a8') + r(0, 40, 26, 0.5, '#c8d0dc') + r(2, 40.75, 22, 0.25, '#4a5066') + r(0, 41.5, 26, 0.5, '#000', 0.15);
+  return `<svg width="104" height="168" viewBox="0 0 26 42">${s}</svg>`;
 }
 
 // ── walking character (four-frame walk cycle) ────────────
