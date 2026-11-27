@@ -522,6 +522,64 @@ export function corkBoard(): string {
   return `<svg width="120" height="84" viewBox="0 0 30 21" style="overflow:visible">${s}</svg>`;
 }
 
+/**
+ * SK hynix wall sign: wing symbol + "SK hynix" wordmark in hand-built pixel letters,
+ * on a white acrylic plaque with standoff screws. 1 unit = 3px.
+ */
+const GLYPHS: Record<string, string[]> = {
+  S: ['.####', '#....', '#....', '.###.', '....#', '....#', '####.'],
+  K: ['#...#', '#..#.', '#.#..', '##...', '#.#..', '#..#.', '#...#'],
+  h: ['#...', '#...', '###.', '#..#', '#..#', '#..#', '#..#'],
+  y: ['....', '....', '#..#', '#..#', '#..#', '.###', '...#', '###.'],
+  n: ['....', '....', '###.', '#..#', '#..#', '#..#', '#..#'],
+  i: ['#', '.', '#', '#', '#', '#', '#'],
+  x: ['.....', '.....', '#...#', '.#.#.', '..#..', '.#.#.', '#...#'],
+};
+function word(text: string, x0: number, y0: number, color: string, shadow: string): [string, number] {
+  let s = '';
+  let x = x0;
+  for (const ch of text) {
+    if (ch === ' ') {
+      x += 2;
+      continue;
+    }
+    const g = GLYPHS[ch];
+    g.forEach((row, yy) =>
+      [...row].forEach((c, xx) => {
+        if (c !== '#') return;
+        s += r(x + xx + 0.5, y0 + yy + 0.5, 1, 1, shadow) + r(x + xx, y0 + yy, 1, 1, color);
+        // bold: thicken vertical strokes by half a unit
+        s += r(x + xx + 0.5, y0 + yy, 0.5, 1, color);
+      }),
+    );
+    x += g[0].length + 1;
+  }
+  return [s, x];
+}
+export function skLogo(): string {
+  const RED = '#ea002c';
+  const ORANGE = '#f47725';
+  const W = 58;
+  const H = 13;
+  let s = '';
+  // plaque: outline, white acrylic, top light, bottom shade, standoff screws
+  s += rr(-0.5, -0.5, W + 1, H + 1, INK, 0.7) + r(0, 0, W, H, '#fbfaf6') + r(0.5, 0.5, W - 1, 0.5, '#ffffff') + r(0, H - 1, W, 1, '#e4e0d6') + r(W - 1, 0, 1, H, '#ece8de');
+  for (const [x, y] of [[1.5, 1.5], [W - 2.5, 1.5], [1.5, H - 2.5], [W - 2.5, H - 2.5]] as [number, number][]) s += rr(x, y, 1, 1, '#b8b0a0') + r(x + 0.25, y + 0.25, 0.5, 0.25, '#ffffff', 0.8);
+  // happiness-wings symbol: a big red wing over a smaller orange one
+  const ox = 4;
+  const oy = 2;
+  const wing = (rows: [number, number, number][], c: string, hi: string) =>
+    rows.map(([y, x, w]) => r(ox + x, oy + y, w, 0.5, c)).join('') + rows.slice(1, 3).map(([y, x]) => r(ox + x + 0.5, oy + y, 1, 0.5, hi)).join('');
+  // upper wing sweeps up to a point on the right; lower wing tucks underneath, offset right
+  s += wing([[0, 7, 1.5], [0.5, 5.5, 3.5], [1, 4, 5], [1.5, 2.5, 6], [2, 1.5, 6.5], [2.5, 1, 6.5], [3, 0.5, 6], [3.5, 0.5, 5], [4, 0.5, 3.5], [4.5, 1, 2]], RED, '#ff5a6e');
+  s += wing([[4.5, 8, 1.5], [5, 6.5, 3.5], [5.5, 5, 5], [6, 4, 5.5], [6.5, 3.5, 5.5], [7, 3.5, 4.5], [7.5, 4, 3], [8, 4.5, 1.5]], ORANGE, '#ffa860');
+  // wordmark
+  const [sk, x1] = word('SK', 15, 3, RED, '#f3c2c8');
+  const [hy] = word('hynix', x1 + 1.5, 3, ORANGE, '#f8d6bc');
+  s += sk + hy;
+  return `<svg width="${W * 3}" height="${H * 3}" viewBox="0 0 ${W} ${H}" style="overflow:visible">${s}</svg>`;
+}
+
 export const playIcon = (c = '#0f2a15') => `<svg width="24" height="28" viewBox="0 0 6 7">${r(0, 0, 2, 7, c) + r(2, 1, 2, 5, c) + r(4, 2, 2, 3, c)}</svg>`;
 
 /** Pixel speaker icon for the sound toggle. */

@@ -1,4 +1,4 @@
-import { win, deskSvg, doorLobby, doorPanel, doorFrame, walker, plant, corkBoard, SCENE, type Carry, type DeskLook, type Look } from '../render/pixel';
+import { win, deskSvg, doorLobby, doorPanel, doorFrame, walker, skLogo, plant, corkBoard, SCENE, type Carry, type DeskLook, type Look } from '../render/pixel';
 import type { Phase } from '../game/time';
 
 export type BubbleKind = 'think' | 'go' | 'stop' | 'talk';
@@ -53,7 +53,7 @@ export class Scene {
         <div class="wall-top"><div class="lamp"></div><div class="lamp"></div><div class="lamp"></div></div>
         <div class="wainscot"></div>
         <div class="window"></div>
-        <div class="clock-wrap"><div class="clock">08:59</div><div class="caption"></div></div>
+        <div class="clock-wrap"><div class="logo-sign">${skLogo()}</div><div class="clock">08:59</div><div class="caption"></div></div>
         <div class="wall-right"><div class="extra"></div><div class="exit-wrap"><div class="exit">EXIT</div><div class="door"></div></div></div>
       </div>
       <div class="floor"><div class="grid"></div></div>
