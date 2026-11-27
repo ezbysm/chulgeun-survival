@@ -49,6 +49,17 @@ export function shade(hex: string, k = 0.75): string {
   return `#${[(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => c(v).toString(16).padStart(2, '0')).join('')}`;
 }
 
+// ── hi-res helpers ────────────────────────────────────────
+// Sprites are drawn on a half-pixel grid: coordinates may use .5 steps, which doubles
+// the effective resolution while keeping the original layout units.
+const INK = '#1d1b2e';
+/** rect with its four corner half-pixels knocked out (rounded silhouette) */
+const rr = (x: number, y: number, w: number, h: number, f: string, o?: number) =>
+  r(x + 0.5, y, w - 1, h, f, o) + r(x, y + 0.5, 0.5, h - 1, f, o) + r(x + w - 0.5, y + 0.5, 0.5, h - 1, f, o);
+type Box = [x: number, y: number, w: number, h: number];
+/** half-pixel ink outline around a set of boxes (drawn first, fills go on top) */
+const outline = (boxes: Box[], o = 0.75) => boxes.map(([x, y, w, h]) => rr(x - 0.5, y - 0.5, w + 1, h + 1, INK, o)).join('');
+
 // ── window ────────────────────────────────────────────────
 interface PhaseLook {
   sky: [string, string, string];
@@ -79,54 +90,73 @@ const PH: Record<Phase, PhaseLook> = {
   late: { sky: ['#0b0a1e', '#0f0e26', '#14122e'], orb: '#f6f1e4', ox: 22, oy: 4, moon: 1, stars: 1, b: ['#13112a', '#0f0d22', '#171432'], lit: 0.12, litC: '#ffd27a', off: '#0b0a1c', street: '#1a1630', beacon: '#ff6a5a', frame: '#4a4466', sill: '#3a3456', fo: '#1f1b33' },
 };
 
+function cloud(x: number, y: number, w: number, c: string, cs: string): string {
+  // puffy cloud from stacked rounded rows
+  return rr(x + w * 0.25, y, w * 0.35, 1.5, c) + rr(x + w * 0.1, y + 1, w * 0.6, 1.5, c) + rr(x, y + 2, w, 1.5, c) + r(x + 1, y + 3, w - 2, 0.5, cs) + r(x + w * 0.3, y + 0.5, 1, 0.5, '#ffffff', 0.6);
+}
+
 export function win(phase: Phase): string {
   const p = PH[phase];
   const night = !!p.moon;
   let s = '';
-  // sky in three bands with dithered seams
+  // sky: three bands with half-pixel dither seams
   s += r(0, 0, 84, 44, p.frame) + r(2, 2, 80, 40, p.sky[0]) + r(2, 14, 80, 10, p.sky[1]) + r(2, 24, 80, 18, p.sky[2]);
-  for (let x = 2; x < 82; x += 2) s += r(x, 13, 1, 1, p.sky[1]) + r(x + 1, 23, 1, 1, p.sky[2]);
+  for (let x = 2; x < 82; x += 1) s += r(x + (x % 2) * 0.5, 13.5, 0.5, 0.5, p.sky[1]) + r(x + ((x + 1) % 2) * 0.5, 23.5, 0.5, 0.5, p.sky[2]);
   if (p.stars) {
     const tw: string[] = [];
-    [[8, 5], [17, 10], [27, 4], [33, 12], [47, 6], [55, 15], [74, 12], [12, 17], [62, 3], [24, 15], [77, 5], [52, 9], [69, 16]].forEach(([x, y], i) => {
-      const px = r(x, y, 1, 1, i % 3 == 0 ? '#c9c4ff' : '#ffffff');
+    [[8, 5], [17, 10], [27, 4], [33, 12], [47, 6], [55, 15], [74, 12], [12, 17], [62, 3], [24, 15], [77, 5], [52, 9], [69, 16], [38, 3], [5, 12], [58, 7]].forEach(([x, y], i) => {
+      const c = i % 3 == 0 ? '#c9c4ff' : '#ffffff';
+      const px = i % 5 === 0 ? r(x - 0.5, y, 1.5, 0.5, c) + r(x, y - 0.5, 0.5, 1.5, c) : r(x, y, i % 2 ? 0.5 : 1, i % 2 ? 0.5 : 1, c);
       if (i % 4 === 1) tw.push(px);
       else s += px;
     });
     s += g('twinkle', tw.join(''));
   }
-  if (p.clouds)
-    s += g('drift', r(10, 7, 8, 2, p.cloud!) + r(7, 9, 15, 2, p.cloud!) + r(12, 6, 4, 1, p.cloud!) + r(9, 11, 10, 1, p.cs!)) + g('drift slow', r(50, 11, 6, 2, p.cloud!) + r(47, 13, 12, 2, p.cloud!) + r(52, 10, 3, 1, p.cloud!) + r(48, 15, 9, 1, p.cs!));
-  // sun / moon with a halo ring
-  s += r(p.ox - 2, p.oy + 2, 10, 2, p.orb, 0.25) + r(p.ox + 1, p.oy - 1, 4, 8, p.orb, 0.25);
-  s += r(p.ox, p.oy, 6, 6, p.orb) + r(p.ox - 1, p.oy + 1, 8, 4, p.orb);
-  if (p.moon) s += r(p.ox + 2, p.oy, 4, 4, p.sky[0]) + r(p.ox, p.oy + 3, 1, 1, '#d8d2c0');
-  if (p.birds) s += g('fly', r(28, 8, 1, 1, '#2a3344') + r(29, 9, 1, 1, '#2a3344') + r(30, 8, 1, 1, '#2a3344') + r(33, 6, 1, 1, '#2a3344') + r(34, 7, 1, 1, '#2a3344') + r(35, 6, 1, 1, '#2a3344'));
-  if (night) s += g('plane', r(6, 9, 2, 1, '#8a83ad') + r(8, 9, 1, 1, '#ff6a5a'));
-  // skyline
+  if (p.clouds) s += g('drift', cloud(7, 6.5, 15, p.cloud!, p.cs!)) + g('drift slow', cloud(46, 10.5, 13, p.cloud!, p.cs!));
+  // sun / moon: round body, soft halo ring
+  s += rr(p.ox - 2, p.oy - 2, 10, 10, p.orb, 0.18) + rr(p.ox - 1, p.oy - 1, 8, 8, p.orb, 0.25);
+  s += rr(p.ox, p.oy, 6, 6, p.orb) + r(p.ox + 1, p.oy + 0.5, 1.5, 1, '#ffffff', 0.45);
+  if (p.moon) s += rr(p.ox + 2, p.oy - 0.5, 4.5, 5, p.sky[0]) + r(p.ox + 0.5, p.oy + 3, 1, 1, '#d8d2c0') + r(p.ox + 1.5, p.oy + 1.5, 0.5, 0.5, '#d8d2c0');
+  if (p.birds) {
+    const bird = (x: number, y: number) => r(x, y, 0.5, 0.5, '#2a3344') + r(x + 0.5, y + 0.5, 0.5, 0.5, '#2a3344') + r(x + 1, y + 0.5, 0.5, 0.5, '#2a3344') + r(x + 1.5, y, 0.5, 0.5, '#2a3344');
+    s += g('fly', bird(28, 8) + bird(32, 6.5) + bird(30.5, 10));
+  }
+  if (night) s += g('plane', r(6, 9, 2, 0.5, '#8a83ad') + r(6.5, 8.5, 0.5, 1.5, '#8a83ad') + r(8, 9, 0.5, 0.5, '#ff6a5a'));
+  // skyline: towers with half-pixel cornices, rooftop gear and lit edges
   const [b1, b2, b3] = p.b;
-  s += r(2, 26, 11, 16, b1) + r(5, 23, 1, 3, b1) + r(13, 19, 10, 23, b2) + r(15, 17, 4, 2, b2) + r(23, 29, 13, 13, b3) + r(36, 13, 9, 29, b2) + r(40, 9, 1, 4, b2) + r(45, 23, 15, 19, b1) + r(51, 19, 5, 4, b3) + r(50, 18, 7, 1, b3) + r(60, 27, 10, 15, b3) + r(70, 21, 12, 21, b2) + r(73, 19, 6, 2, b2);
-  // roof details: water tank, railings, light edge on each tower
-  s += r(26, 27, 3, 2, b2) + r(27, 26, 1, 1, b2) + r(62, 26, 1, 1, b1) + r(65, 26, 1, 1, b1) + r(62, 25, 4, 1, b1);
-  s += r(13, 19, 1, 23, '#ffffff', 0.08) + r(36, 13, 1, 29, '#ffffff', 0.08) + r(70, 21, 1, 21, '#ffffff', 0.08) + r(45, 23, 1, 19, '#ffffff', 0.06);
-  s += g('blink', r(40, 9, 1, 1, p.beacon)) + g('blink late', r(75, 18, 1, 1, p.beacon));
-  // lit windows (deterministic)
+  const tower = (x: number, y: number, w: number, c: string) => r(x, y, w, 42 - y, c) + r(x - 0.5, y, w + 1, 0.5, c) + r(x, y + 0.5, w, 0.5, '#ffffff', 0.08) + r(x, y, 0.5, 42 - y, '#ffffff', 0.08) + r(x + w - 0.5, y, 0.5, 42 - y, '#000000', 0.12);
+  s += tower(2, 26, 11, b1) + r(5, 23, 1, 3, b1) + r(4.5, 23, 2, 0.5, b1);
+  s += tower(13, 19, 10, b2) + rr(15, 17, 4, 2, b2) + r(16, 16, 0.5, 1, b2);
+  s += tower(23, 29, 13, b3) + rr(26, 26.5, 3.5, 2.5, b2) + r(26.5, 29, 0.5, 0.5, b2) + r(28.5, 29, 0.5, 0.5, b2);
+  s += tower(36, 13, 9, b2) + r(40, 9, 1, 4, b2) + r(39.5, 12, 2, 1, b2);
+  s += tower(45, 23, 15, b1) + rr(50, 18, 7, 5, b3) + r(51, 19, 5, 0.5, '#ffffff', 0.06);
+  s += tower(60, 27, 10, b3) + r(62, 25, 4, 0.5, b1) + r(62, 25, 0.5, 2, b1) + r(65.5, 25, 0.5, 2, b1);
+  s += tower(70, 21, 12, b2) + rr(73, 19, 6, 2, b2);
+  s += g('blink', r(40, 8.5, 1, 1, p.beacon)) + g('blink late', r(75.5, 18.5, 0.5, 0.5, p.beacon) + r(16, 15.5, 0.5, 0.5, p.beacon));
+  // windows: finer 1.5px panes with sills; deterministic lit pattern
   let seed = 7;
-  [[4, 28, 3, 4], [15, 21, 3, 6], [25, 31, 3, 3], [38, 15, 2, 8], [47, 25, 4, 5], [62, 29, 3, 4], [72, 23, 3, 6]].forEach(([x0, y0, c, rw]) => {
+  [[3.5, 28, 4, 6, 2.5], [14.5, 21, 4, 9, 2.25], [24.5, 31, 5, 4, 2.5], [37.5, 15, 3, 12, 2.25], [46.5, 25, 6, 8, 2.25], [61.5, 29, 4, 6, 2.25], [71.5, 23, 5, 8, 2.25]].forEach(([x0, y0, c, rw, pitch]) => {
     for (let j = 0; j < rw; j++)
       for (let k = 0; k < c; k++) {
         seed = (seed * 9301 + 49297) % 233280;
         const lit = seed / 233280 < p.lit;
-        s += r(x0 + k * 3, y0 + j * 3, 2, 2, lit ? p.litC : p.off);
-        if (lit && night) s += r(x0 + k * 3, y0 + j * 3 + 1, 2, 1, '#000', 0.15);
+        const x = x0 + k * pitch;
+        const y = y0 + j * pitch;
+        s += r(x, y, 1.5, 1.5, lit ? p.litC : p.off);
+        if (lit) s += r(x, y + 1, 1.5, 0.5, '#000', night ? 0.18 : 0.08);
+        else if (!night) s += r(x, y, 0.5, 0.5, '#ffffff', 0.25);
       }
   });
-  // street with tiny car lights at night
-  s += r(2, 40, 80, 2, p.street);
-  if (night) s += g('cars', r(10, 41, 1, 1, '#fff4c2') + r(12, 41, 1, 1, '#fff4c2') + r(50, 41, 1, 1, '#ff6a5a') + r(52, 41, 1, 1, '#ff6a5a'));
-  // frame: mullion, transom, glare, sill with shadow
-  s += r(41, 2, 2, 40, p.frame) + r(43, 2, 1, 40, '#000', 0.15) + r(2, 21, 80, 1, p.frame, 0.5) + r(3, 3, 2, 8, '#ffffff', 0.35) + r(5, 3, 1, 3, '#ffffff', 0.2) + r(44, 3, 2, 8, '#ffffff', 0.35) + r(46, 3, 1, 3, '#ffffff', 0.2);
-  s += r(2, 2, 80, 1, '#000', 0.12) + r(0, 42, 84, 2, p.sill) + r(0, 43, 84, 1, '#000', 0.12);
+  // street + cars
+  s += r(2, 40, 80, 2, p.street) + r(2, 40, 80, 0.5, '#000', 0.15);
+  for (let x = 4; x < 82; x += 6) s += r(x, 41, 2, 0.5, '#ffffff', night ? 0.1 : 0.25);
+  if (night) s += g('cars', r(10, 41, 0.5, 0.5, '#fff4c2') + r(11.5, 41, 0.5, 0.5, '#fff4c2') + r(50, 41, 0.5, 0.5, '#ff6a5a') + r(51.5, 41, 0.5, 0.5, '#ff6a5a'));
+  else s += g('cars', rr(10, 40.5, 3, 1.5, '#e8574a') + r(10.5, 40.5, 1, 0.5, '#9fdcf5') + rr(50, 40.5, 3, 1.5, '#ffcf3d') + r(51.5, 40.5, 1, 0.5, '#9fdcf5'));
+  // frame: mullion, transom, bevel, glare, sill
+  s += r(41, 2, 2, 40, p.frame) + r(42.5, 2, 0.5, 40, '#000', 0.12) + r(41, 2, 0.5, 40, '#ffffff', 0.3) + r(2, 21, 80, 1, p.frame, 0.5);
+  s += r(2, 2, 80, 0.5, '#000', 0.18) + r(2, 2, 0.5, 40, '#000', 0.12) + r(43, 2, 0.5, 40, '#000', 0.12);
+  s += r(3, 3, 1.5, 8, '#ffffff', 0.35) + r(4.5, 3, 0.5, 4, '#ffffff', 0.25) + r(44, 3, 1.5, 8, '#ffffff', 0.35) + r(45.5, 3, 0.5, 4, '#ffffff', 0.25) + r(5.5, 3, 0.5, 2, '#ffffff', 0.15);
+  s += r(0, 42, 84, 2, p.sill) + r(0, 42, 84, 0.5, '#ffffff', 0.25) + r(0, 43.5, 84, 0.5, '#000', 0.15);
   return `<div class="win-frame" style="background:${p.fo}"><svg width="336" height="176" viewBox="0 0 84 44">${s}</svg></div>`;
 }
 
@@ -141,7 +171,25 @@ export interface DeskLook extends Look {
   standing?: boolean;
 }
 
-/** Seated character, head-and-torso, on the desk grid (50×36). */
+function hairTop(style: number, h: string, hD: string, y: (n: number) => number): string {
+  const shine = r(21, y(2.5), 3.5, 0.5, '#ffffff', 0.35) + r(20.5, y(3), 1, 0.5, '#ffffff', 0.2) + r(25, y(2.5), 1, 0.5, '#ffffff', 0.15);
+  switch (style) {
+    case 0:
+    case 1:
+      return rr(18.5, y(2), 13, 3.5, h) + r(18.5, y(4), 1, 4.5, h) + r(30.5, y(4), 1, 4.5, h) + r(19, y(5), 4, 1, h) + r(23, y(5), 5, 0.5, h) + r(28, y(5), 3, 1, h) + r(22.5, y(5.5), 0.5, 0.5, h) + r(19, y(4.5), 12, 0.5, hD) + shine;
+    case 2: {
+      let s = rr(18.5, y(2.5), 13, 3, h) + r(18.5, y(4), 1, 3, h) + r(30.5, y(4), 1, 3, h);
+      for (const [x, top] of [[19, 1.5], [21.5, 0.5], [24.5, 1], [27.5, 0.5], [29.5, 1.5]] as [number, number][]) s += r(x, y(top), 1.5, 2, h) + r(x + 0.5, y(top - 0.5), 0.5, 0.5, h);
+      return s + r(19, y(5), 1.5, 1, h) + r(21.5, y(5), 1, 0.5, h) + r(27, y(5), 1, 0.5, h) + r(29.5, y(5), 1.5, 1, h) + r(19, y(4.5), 12, 0.5, hD) + shine;
+    }
+    case 3:
+      return rr(17.5, y(1.5), 15, 4, h) + r(19, y(5), 5.5, 1.5, h) + r(25.5, y(5), 5.5, 1, h) + r(24.5, y(5), 1, 0.5, h) + r(18, y(5), 1, 0.5, hD) + r(18, y(4.5), 14, 0.5, hD) + shine;
+    default:
+      return rr(22.5, y(-1.5), 5, 3.5, h) + r(23.5, y(-1), 1.5, 0.5, '#ffffff', 0.3) + r(23, y(1.5), 4, 0.5, '#e8574a') + rr(18.5, y(2), 13, 3.5, h) + r(18.5, y(4), 1, 4, h) + r(30.5, y(4), 1, 4, h) + r(19, y(5), 12, 0.5, h) + r(19, y(5.5), 2, 0.5, h) + r(29, y(5.5), 2, 0.5, h) + r(19, y(4.5), 12, 0.5, hD) + shine;
+  }
+}
+
+/** Seated character, head-and-torso, on the desk grid (50×36, half-pixel detail). */
 function seated(d: DeskLook, up: number, tired: boolean): string {
   const y = (n: number) => n + up;
   const [sk, skD] = SKIN[d.skin % 3];
@@ -149,59 +197,77 @@ function seated(d: DeskLook, up: number, tired: boolean): string {
   const hD = shade(h, 0.7);
   const sh = d.shirt;
   const shD = shade(sh, 0.78);
-  let s = '';
-  // long hair behind shoulders
-  if (d.style === 1) s += r(17, y(4), 2, 10, h) + r(31, y(4), 2, 10, h) + r(17, y(13), 2, 1, hD) + r(31, y(13), 2, 1, hD);
-  if (d.style === 3) s += r(17, y(3), 2, 8, h) + r(31, y(3), 2, 8, h) + r(17, y(10), 2, 1, hD) + r(31, y(10), 2, 1, hD);
-  // torso by outfit
-  s += r(18, y(12), 14, 9, sh) + r(30, y(12), 2, 9, shD) + r(18, y(19), 14, 2, '#000', 0.18);
+  const shL = shade(sh, 1.12);
+  // silhouette outline first
+  const boxes: Box[] = [[19, y(4), 12, 7.5], [17.5, y(12), 15, 9.5], [16, y(13.5), 2.5, 6.5], [31.5, y(13.5), 2.5, 6.5], [18.5, y(2), 13, 3.5]];
+  if (d.style === 1) boxes.push([17, y(4), 2.5, 10], [30.5, y(4), 2.5, 10]);
+  if (d.style === 3) boxes.push([17, y(3.5), 2.5, 8], [30.5, y(3.5), 2.5, 8], [17.5, y(1.5), 15, 4]);
+  if (d.style === 4) boxes.push([22.5, y(-1.5), 5, 3.5]);
+  let s = outline(boxes);
+  // hair falling behind
+  if (d.style === 1) s += rr(17, y(4), 2.5, 10, h) + rr(30.5, y(4), 2.5, 10, h) + r(17.5, y(12.5), 1.5, 1, hD) + r(31, y(12.5), 1.5, 1, hD) + r(18, y(6), 0.5, 5, '#ffffff', 0.15);
+  if (d.style === 3) s += rr(17, y(3.5), 2.5, 8, h) + rr(30.5, y(3.5), 2.5, 8, h) + r(17.5, y(10.5), 1.5, 0.5, hD) + r(31, y(10.5), 1.5, 0.5, hD);
+  // torso
+  s += rr(17.5, y(12), 15, 9.5, sh) + r(18, y(12.5), 3, 0.5, shL) + r(30, y(12.5), 2, 8.5, shD) + r(20, y(16), 0.5, 3, shD, 0.7) + r(28.5, y(15.5), 0.5, 3, shD, 0.6) + r(18, y(19.5), 14, 1.5, '#000', 0.15);
   if (d.outfit === 0) {
-    s += r(22, y(12), 6, 2, '#ffffff') + r(22, y(13), 1, 1, '#d8d8e0') + r(27, y(13), 1, 1, '#d8d8e0') + r(24, y(14), 2, 4, '#1d1b2e') + r(24, y(14), 2, 1, '#3d3a56');
+    const tie = shade(d.mug, 0.6);
+    s += r(22, y(12), 6, 1, '#ffffff') + r(22.5, y(13), 1.5, 0.5, '#ffffff') + r(26, y(13), 1.5, 0.5, '#ffffff') + r(22.5, y(12.5), 1, 0.5, '#d8d8e0') + r(26.5, y(12.5), 1, 0.5, '#d8d8e0');
+    s += rr(24.25, y(12.5), 1.5, 1.5, tie) + r(24.5, y(14), 1, 3, tie) + r(24.25, y(16.5), 1.5, 0.5, tie) + r(24.75, y(17), 0.5, 0.5, tie) + r(24.5, y(14.5), 0.5, 2, '#ffffff', 0.25);
   } else if (d.outfit === 1) {
-    s += r(20, y(12), 10, 1, shD) + r(19, y(13), 1, 1, shD) + r(30, y(13), 1, 1, shD) + r(23, y(13), 1, 3, '#f6f1e4') + r(26, y(13), 1, 3, '#f6f1e4') + r(21, y(17), 8, 2, shD) + r(21, y(17), 8, 1, '#000', 0.1);
+    s += rr(19.5, y(11.5), 11, 1.5, shD) + r(20, y(12), 10, 0.5, '#000', 0.12) + r(23, y(13), 0.5, 3, '#f6f1e4') + r(26.5, y(13), 0.5, 3, '#f6f1e4') + r(22.75, y(16), 1, 0.5, '#d8d2c0') + r(26.25, y(16), 1, 0.5, '#d8d2c0');
+    s += rr(21, y(17), 8, 2.5, shD) + r(21.5, y(17), 7, 0.5, '#000', 0.12) + r(24.75, y(17.5), 0.5, 2, '#000', 0.1);
   } else {
-    s += r(22, y(12), 6, 9, '#f6f1e4') + r(22, y(12), 6, 1, '#d8d2c0') + r(21, y(12), 1, 9, shD) + r(28, y(12), 1, 9, shD) + r(21, y(15), 1, 1, '#ffcf3d') + r(21, y(18), 1, 1, '#ffcf3d');
+    s += r(22, y(12), 6, 9, '#f6f1e4') + r(23, y(12), 4, 0.5, '#d8d2c0') + r(22, y(12), 0.5, 9, '#d8d2c0') + r(21.5, y(12), 0.5, 9, shD) + r(28, y(12), 0.5, 9, shD);
+    for (const by of [14.5, 16.5, 18.5]) s += r(21.25, y(by), 0.75, 0.75, '#ffcf3d') + r(21.25, y(by + 0.5), 0.75, 0.25, '#9a7a1a');
   }
-  // arms reaching to the keyboard + typing hands (two animated frames)
-  s += r(16, y(14), 2, 6, sh) + r(32, y(14), 2, 6, shD) + r(16, y(20), 2, 1, '#000', 0.2) + r(32, y(20), 2, 1, '#000', 0.2);
-  if (!d.standing) s += g('ha', r(19, 20, 2, 1, sk) + r(29, 20, 2, 1, sk)) + g('hb', r(19, 19, 2, 1, sk) + r(29, 20, 2, 1, sk));
-  else s += r(12, y(13), 4, 7, '#5a3b20') + r(12, y(13), 4, 1, '#7a5230') + r(13, y(12), 2, 1, '#5a3b20') + r(15, y(16), 1, 2, sk); // bag in hand
-  // neck + face
-  s += r(23, y(11), 4, 1, skD) + r(19, y(5), 12, 6, sk) + r(30, y(5), 1, 6, skD) + r(17, y(7), 1, 2, skD) + r(32, y(7), 1, 2, skD);
-  // eyes
-  if (tired) s += r(21, y(8), 2, 1, '#2b2b2b') + r(27, y(8), 2, 1, '#2b2b2b') + r(21, y(9), 2, 1, skD) + r(27, y(9), 2, 1, skD);
-  else s += r(21, y(7), 2, 2, '#2b2b2b') + r(27, y(7), 2, 2, '#2b2b2b') + r(21, y(7), 1, 1, '#ffffff', 0.85) + r(27, y(7), 1, 1, '#ffffff', 0.85);
-  s += r(20, y(9), 2, 1, '#f0a090', 0.7) + r(28, y(9), 2, 1, '#f0a090', 0.7) + r(24, y(10), 2, 1, tired ? '#7a4030' : '#b0705a');
-  if (d.glasses) s += r(20, y(6), 4, 1, '#1d1b2e') + r(26, y(6), 4, 1, '#1d1b2e') + r(20, y(9), 4, 1, '#1d1b2e', 0.6) + r(26, y(9), 4, 1, '#1d1b2e', 0.6) + r(20, y(7), 1, 2, '#1d1b2e') + r(23, y(7), 1, 2, '#1d1b2e') + r(26, y(7), 1, 2, '#1d1b2e') + r(29, y(7), 1, 2, '#1d1b2e') + r(24, y(7), 2, 1, '#1d1b2e') + r(22, y(7), 1, 1, '#ffffff', 0.5) + r(28, y(7), 1, 1, '#ffffff', 0.5);
-  // hair on top by style
-  const hl = r(21, y(2), 4, 1, '#ffffff', 0.3);
-  switch (d.style) {
-    case 0:
-    case 1:
-      s += r(19, y(2), 12, 3, h) + r(18, y(3), 1, 6, h) + r(31, y(3), 1, 6, h) + r(19, y(5), 12, 1, h) + r(19, y(4), 12, 1, hD) + hl;
-      break;
-    case 2:
-      s += r(19, y(2), 12, 3, h) + r(19, y(1), 2, 1, h) + r(22, y(0), 2, 2, h) + r(25, y(1), 2, 1, h) + r(28, y(0), 2, 2, h) + r(18, y(3), 1, 4, h) + r(31, y(3), 1, 4, h) + r(19, y(5), 3, 1, h) + r(28, y(5), 3, 1, h) + hl;
-      break;
-    case 3:
-      s += r(18, y(2), 14, 3, h) + r(19, y(1), 12, 1, h) + r(19, y(5), 5, 2, h) + r(26, y(5), 5, 1, h) + r(18, y(4), 14, 1, hD) + hl;
-      break;
-    default:
-      s += r(19, y(2), 12, 3, h) + r(18, y(3), 1, 5, h) + r(31, y(3), 1, 5, h) + r(19, y(5), 12, 1, h) + r(23, y(-1), 4, 3, h) + r(23, y(1), 4, 1, hD) + r(24, y(-1), 2, 1, '#ffffff', 0.25);
+  // arms and hands
+  s += rr(16, y(13.5), 2.5, 6.5, sh) + rr(31.5, y(13.5), 2.5, 6.5, shD) + r(16.5, y(14), 0.5, 3, shL) + r(16, y(19.5), 2.5, 0.5, '#000', 0.2) + r(31.5, y(19.5), 2.5, 0.5, '#000', 0.2);
+  if (!d.standing) {
+    const hand = (x: number, yy: number) => rr(x, yy, 2.5, 1.5, sk) + r(x + 0.5, yy + 1, 0.5, 0.5, skD) + r(x + 1.5, yy + 1, 0.5, 0.5, skD);
+    s += g('ha', hand(18.5, 20) + hand(29, 20)) + g('hb', hand(18.5, 19.25) + hand(29, 20));
+  } else {
+    s += rr(11, y(12.5), 5, 7.5, '#5a3b20') + rr(11, y(12.5), 5, 2.5, '#7a5230') + r(13.25, y(14.5), 0.5, 0.75, '#ffcf3d') + r(12, y(11.5), 3, 0.5, '#5a3b20') + r(12, y(11.5), 0.5, 1, '#5a3b20') + r(14.5, y(11.5), 0.5, 1, '#5a3b20') + rr(15, y(16), 1.5, 2, sk);
   }
+  // neck + head
+  s += r(23, y(11), 4, 1.5, skD) + rr(19, y(4), 12, 7.5, sk) + r(29.5, y(5), 1, 6, skD) + r(20, y(10.5), 10, 0.5, skD, 0.6);
+  s += rr(17.5, y(7), 2, 2.5, sk) + r(18, y(7.5), 0.5, 1.5, skD) + rr(30.5, y(7), 2, 2.5, skD) + r(31, y(7.5), 0.5, 1.5, shade(skD, 0.85));
+  // brows, eyes, nose, blush, mouth
+  if (tired) {
+    s += r(20.5, y(6.5), 1, 0.5, hD) + r(21.5, y(6), 1.5, 0.5, hD) + r(27, y(6), 1.5, 0.5, hD) + r(28.5, y(6.5), 1, 0.5, hD);
+    s += r(21, y(8), 2, 0.5, '#2b2b2b') + r(27, y(8), 2, 0.5, '#2b2b2b') + r(21, y(8.5), 2, 0.5, skD) + r(27, y(8.5), 2, 0.5, skD) + r(21.5, y(9), 1, 0.5, '#b0a0c0', 0.5) + r(27.5, y(9), 1, 0.5, '#b0a0c0', 0.5);
+  } else {
+    s += r(20.5, y(6), 2.5, 0.5, hD) + r(27, y(6), 2.5, 0.5, hD);
+    s += r(21, y(7), 1.5, 2, '#2b2b2b') + r(27.5, y(7), 1.5, 2, '#2b2b2b') + r(21, y(7), 0.5, 0.5, '#ffffff') + r(27.5, y(7), 0.5, 0.5, '#ffffff') + r(22, y(8.5), 0.5, 0.5, '#4a4a6a') + r(28.5, y(8.5), 0.5, 0.5, '#4a4a6a');
+  }
+  s += r(25, y(8.5), 0.5, 1, skD) + r(20, y(9), 1.5, 0.5, '#f0a090', 0.8) + r(28.5, y(9), 1.5, 0.5, '#f0a090', 0.8);
+  if (tired) s += r(24, y(10), 2, 0.5, '#7a4030') + r(23.5, y(10), 0.5, 0.5, '#7a4030', 0.5);
+  else s += r(24, y(10), 2, 0.5, '#b0705a') + r(23.5, y(9.5), 0.5, 0.5, '#b0705a') + r(26, y(9.5), 0.5, 0.5, '#b0705a');
+  if (d.glasses) {
+    const fr = (x: number) => r(x, y(6.5), 3, 0.5, INK) + r(x, y(9), 3, 0.5, INK, 0.7) + r(x, y(6.5), 0.5, 3, INK) + r(x + 2.5, y(6.5), 0.5, 3, INK) + r(x + 0.5, y(7), 2, 2, '#bfe3f0', 0.22) + r(x + 2, y(7), 0.5, 0.5, '#ffffff', 0.6);
+    s += fr(20.5) + fr(26.5) + r(23.5, y(7), 3, 0.5, INK) + r(19.5, y(7), 1, 0.5, INK, 0.7) + r(29.5, y(7), 1, 0.5, INK, 0.7);
+  }
+  s += hairTop(d.style, h, hD, y);
   return s;
+}
+
+function leaf(x: number, y: number, dir: 1 | -1, c: string, cl: string): string {
+  return r(x, y, 1.5, 0.5, c) + r(x + (dir > 0 ? 0.5 : -0.5), y - 0.5, 1.5, 0.5, c) + r(x + (dir > 0 ? 1 : -1), y - 1, 1, 0.5, cl);
 }
 
 function accessory(acc: number, empty: boolean): string {
   switch (acc) {
     case 1: // photo frame
-      return r(10, 16, 5, 6, '#3d2414') + r(11, 17, 3, 4, '#9fdcf5') + r(11, 19, 3, 2, '#5cc46b') + r(12, 17, 1, 1, '#ffe27a') + r(14, 21, 1, 1, '#000', 0.25);
-    case 2: // book stack + papers
-      return r(9, 20, 7, 2, '#4f7cd6') + r(9, 20, 7, 1, '#6f98ea') + r(10, 18, 6, 2, '#e8574a') + r(10, 18, 6, 1, '#f07a6e') + r(9, 16, 7, 2, '#5cc46b') + r(9, 16, 7, 1, '#7ad888') + r(15, 17, 1, 1, '#f6f1e4') + r(15, 19, 1, 1, '#f6f1e4') + r(15, 21, 1, 1, '#f6f1e4');
+      return outline([[10, 15.5, 5, 6.5]], 0.5) + rr(10, 15.5, 5, 6.5, '#5a3b20') + r(10.5, 16, 4, 5.5, '#3d2414') + r(11, 16.5, 3, 2.5, '#9fdcf5') + r(11, 18.5, 3, 2.5, '#5cc46b') + r(11, 18.5, 1.5, 0.5, '#7ad888') + rr(13, 16.75, 1, 1, '#ffe27a') + r(11.75, 18, 0.5, 1.5, '#e8574a') + r(12.5, 18.25, 0.5, 1.25, '#4f7cd6') + r(11.75, 17.5, 0.5, 0.5, '#f2c9a0') + r(12.5, 17.75, 0.5, 0.5, '#f2c9a0') + r(10.5, 16, 0.5, 3, '#ffffff', 0.2) + r(14.5, 21.5, 1, 0.5, '#000', 0.25);
+    case 2: { // book stack + papers
+      const book = (x: number, yy: number, w: number, c: string) => rr(x, yy, w, 2, c) + r(x + 0.5, yy, w - 1, 0.5, shade(c, 1.2)) + r(x + w - 1, yy + 0.5, 0.5, 1, '#f6f1e4') + r(x + w - 1.5, yy + 0.5, 0.5, 1, '#d8d2c0') + r(x + 1, yy + 1, 2, 0.5, '#ffffff', 0.35);
+      return outline([[9, 16, 7, 6]], 0.45) + book(9, 20, 7, '#4f7cd6') + book(9.5, 18, 6.5, '#e8574a') + book(9, 16, 7, '#5cc46b') + r(10, 15.5, 4, 0.5, '#f6f1e4') + r(10.5, 15, 3, 0.5, '#f6f1e4');
+    }
     case 3: // rubber duck (debugging partner)
-      return r(10, 19, 5, 3, '#ffcf3d') + r(10, 21, 5, 1, '#e0a820') + r(12, 16, 3, 3, '#ffcf3d') + r(15, 17, 1, 1, '#f08a3c') + r(13, 17, 1, 1, empty ? '#7a6a2a' : '#1d1b2e') + r(10, 19, 1, 1, '#fff1b8');
+      return outline([[9.5, 19, 5.5, 3], [11.5, 16, 3.5, 3.5]], 0.5) + rr(9.5, 19, 5.5, 3, '#ffcf3d') + r(10, 21, 4.5, 0.5, '#e0a820') + rr(11, 19.5, 2.5, 1.25, '#e0a820') + rr(11.5, 16, 3.5, 3.5, '#ffcf3d') + rr(14.75, 17.5, 1.5, 1, '#f08a3c') + r(15, 18, 1, 0.5, '#d0702a') + r(13.5, 17, 0.75, 0.75, empty ? '#7a6a2a' : INK) + r(13.5, 17, 0.25, 0.25, '#ffffff') + r(12, 16.5, 1, 0.5, '#fff1b8') + r(10, 19.5, 1, 0.5, '#fff1b8');
     default: // potted plant
-      return r(10, 19, 5, 3, '#c0573a') + r(10, 19, 5, 1, '#d8704e') + r(14, 20, 1, 2, '#a0472e') + r(10, 15, 1, 4, '#5cc46b') + r(12, 13, 1, 6, '#3e9e52') + r(11, 14, 1, 2, '#5cc46b') + r(13, 15, 1, 2, '#5cc46b') + r(14, 16, 1, 3, '#3e9e52') + r(12, 12, 1, 1, '#7ad888') + r(9, 16, 1, 1, '#7ad888');
+      return outline([[10, 18.5, 5, 3.5]], 0.5) + rr(10, 19, 5, 3, '#c0573a') + rr(9.5, 18.5, 6, 1, '#d8704e') + r(10.5, 18.5, 4, 0.5, '#5a3b20') + r(14, 19.5, 0.5, 2.5, '#a0472e') + r(10.5, 19.5, 0.5, 2, '#e0805e', 0.6) +
+        r(12, 13, 0.5, 5.5, '#2f7a3c') + r(11, 15, 0.5, 3.5, '#3e9e52') + r(13.5, 15.5, 0.5, 3, '#3e9e52') +
+        leaf(11, 16, -1, '#5cc46b', '#7ad888') + leaf(13.5, 16.5, 1, '#5cc46b', '#7ad888') + leaf(11.5, 14, -1, '#3e9e52', '#5cc46b') + leaf(12.5, 13.5, 1, '#5cc46b', '#7ad888') + rr(11.5, 12, 1.5, 1.5, '#7ad888');
   }
 }
 
@@ -213,95 +279,122 @@ export function deskSvg(d: DeskLook): string {
   const nobody = gone || away;
   const tired = winS || !!d.tired;
   let s = '';
-  // lamp light cone for the last one standing (behind everything)
-  if (winS) s += r(0, 12, 7, 10, '#fff1b8', 0.16) + r(1, 14, 5, 8, '#fff1b8', 0.14);
+  // lamp light cone for the last one standing (behind everything) — dithered falloff
+  if (winS) {
+    for (let i = 0; i < 10; i++) s += r(2.5 - i * 0.35, 12 + i, 2 + i * 0.7, 1, '#fff1b8', 0.22 - i * 0.012);
+  }
   // chair
+  const chair = (x: number, yy: number, w: number, hh: number) =>
+    outline([[x, yy, w, hh]], 0.5) + rr(x, yy, w, hh, '#3d3a56') + r(x + 1, yy + 0.5, w - 2, 0.5, '#5a5680') + r(x, yy + 1, 0.5, hh - 2, '#2f2c46') + r(x + w - 1, yy + 1, 0.5, hh - 2, '#2f2c46') + r(x + w / 2 - 4, yy + 3, 0.5, 0.5, '#2f2c46') + r(x + w / 2 + 3.5, yy + 3, 0.5, 0.5, '#2f2c46') + r(x + w / 2 - 0.25, yy + 3, 0.5, 0.5, '#2f2c46');
   if (gone) {
-    s += r(9, 13, 1, 11, '#2a2840') + r(28, 13, 1, 11, '#2a2840') + r(10, 12, 18, 13, '#3d3a56') + r(11, 13, 16, 1, '#5a5680') + r(26, 12, 2, 13, '#2f2c46');
-    s += r(12, 15, 7, 5, d.shirt, 0.85) + r(11, 16, 1, 6, d.shirt, 0.85) + r(12, 15, 7, 1, '#ffffff', 0.15) + r(17, 16, 2, 4, '#000', 0.15);
+    s += r(9, 13, 0.5, 11, '#2a2840') + r(27.5, 13, 0.5, 11, '#2a2840') + chair(10, 12, 18, 13);
+    // jacket draped over the backrest
+    s += outline([[11.5, 14.5, 7.5, 5.5]], 0.4) + rr(11.5, 14.5, 7.5, 5.5, d.shirt) + r(11, 16, 1, 6, d.shirt) + r(12, 15, 6.5, 0.5, '#ffffff', 0.2) + r(17, 15.5, 1.5, 4.5, '#000', 0.15) + r(14.5, 15, 0.5, 4.5, '#000', 0.12) + r(13, 17, 1, 0.5, '#ffffff', 0.4);
   } else if (away) {
-    s += r(17, 12, 1, 10, '#2a2840') + r(32, 12, 1, 10, '#2a2840') + r(18, 11, 14, 11, '#3d3a56') + r(19, 12, 12, 1, '#5a5680') + r(30, 11, 2, 11, '#2f2c46');
-    s += r(19, 13, 11, 2, d.shirt, 0.6); // cardigan over the backrest
+    s += r(17, 12, 0.5, 10, '#2a2840') + r(32.5, 12, 0.5, 10, '#2a2840') + chair(18, 11, 14, 11);
+    s += rr(19, 12.5, 12, 2, d.shirt, 0.75) + r(19.5, 12.5, 11, 0.5, '#ffffff', 0.15); // cardigan over the backrest
   } else {
-    s += r(15, 10, 1, 12, '#2a2840') + r(34, 10, 1, 12, '#2a2840') + r(16, 9, 18, 14, '#3d3a56') + r(17, 10, 16, 1, '#5a5680') + r(16, 9, 1, 14, '#2f2c46');
+    s += r(15, 10, 0.5, 12, '#2a2840') + r(34.5, 10, 0.5, 12, '#2a2840') + chair(16, 9, 18, 14);
     s += seated(d, d.standing ? -2 : 0, tired);
   }
-  // monitor
-  s += r(33, 8, 15, 12, '#2a3344') + r(33, 8, 15, 1, '#3e4a60') + r(47, 9, 1, 11, '#1d2533');
+  // monitor: bezel, screen, stand
+  s += outline([[33, 8, 15, 12], [37, 21, 7, 1]], 0.55) + rr(33, 8, 15, 12, '#2a3344') + r(33.5, 8.5, 14, 0.5, '#3e4a60') + r(47, 9, 0.5, 10.5, '#1d2533') + r(40.25, 19.25, 0.5, 0.5, '#5cf08a');
   if (gone) {
-    s += r(34, 9, 13, 9, '#1f2533') + r(35, 10, 2, 1, '#ffffff', 0.08) + r(36, 11, 2, 1, '#ffffff', 0.06) + r(43, 10, 3, 3, '#ffcf3d') + r(43, 12, 3, 1, '#e0a820');
+    s += r(34, 9, 13, 9.5, '#1f2533') + r(35, 10, 0.5, 0.5, '#ffffff', 0.12) + r(35.5, 10.5, 0.5, 0.5, '#ffffff', 0.1) + r(36, 11, 0.5, 0.5, '#ffffff', 0.08) + r(37, 9.5, 0.5, 0.5, '#ffffff', 0.08);
+    s += rr(43, 9.5, 3.5, 3.5, '#ffcf3d') + r(43.5, 10.5, 2.5, 0.5, '#9a7a1a', 0.6) + r(43.5, 11.5, 1.5, 0.5, '#9a7a1a', 0.6) + r(46, 12.5, 0.5, 0.5, '#e0a820');
+    s += r(40.25, 19.25, 0.5, 0.5, '#e8574a');
   } else if (away) {
-    s += r(34, 9, 13, 9, '#141a3a') + r(36, 11, 1, 1, '#ffffff', 0.6) + r(44, 10, 1, 1, '#c9c4ff') + r(40, 16, 1, 1, '#ffffff', 0.5) + g('saver', r(38, 12, 3, 2, '#5cf08a') + r(39, 12, 1, 1, '#a8f0b4'));
+    s += r(34, 9, 13, 9.5, '#141a3a') + r(36, 11, 0.5, 0.5, '#ffffff', 0.6) + r(44, 10, 0.5, 0.5, '#c9c4ff') + r(40, 16.5, 0.5, 0.5, '#ffffff', 0.5) + r(45.5, 15, 0.5, 0.5, '#ffffff', 0.4) + r(35, 16, 0.5, 0.5, '#c9c4ff', 0.6);
+    s += g('saver', rr(38, 12, 3.5, 2.5, '#5cf08a') + r(38.5, 12.5, 1, 0.5, '#a8f0b4') + r(39.5, 13.5, 1.5, 0.5, '#2f7a3c'));
+    s += r(40.25, 19.25, 0.5, 0.5, '#ffcf3d');
   } else {
-    s += r(34, 9, 13, 9, '#2f6f9a') + r(34, 9, 2, 9, '#24577a');
-    s += r(37, 10, 3, 1, '#ff7ab0') + r(41, 10, 4, 1, '#e8fbff') + r(38, 12, 2, 1, '#ffcf3d') + r(41, 12, 4, 1, '#9fdcf5') + r(38, 14, 6, 1, '#5cf08a') + r(37, 16, 3, 1, '#e8fbff') + r(41, 16, 2, 1, '#b06ad6');
-    s += g('blink cursor', r(44, 16, 1, 1, '#ffffff')) + r(34, 9, 13, 1, '#fff', 0.25) + r(34, 17, 13, 1, '#000', 0.12);
-    if (d.acc % 2 === 0) s += r(46, 8, 2, 2, '#ff9ad0') + r(46, 9, 2, 1, '#e07ab0');
+    s += r(34, 9, 13, 9.5, '#2f6f9a') + r(34, 9, 1.5, 9.5, '#24577a');
+    for (let ln = 0; ln < 8; ln++) s += r(34.5, 9.75 + ln * 1.05, 0.5, 0.5, '#5a8ab0');
+    const code: [number, number, number, string][] = [
+      [36, 9.75, 2, '#ff7ab0'], [38.5, 9.75, 4, '#e8fbff'], [37, 10.8, 1.5, '#ffcf3d'], [39, 10.8, 5, '#9fdcf5'], [37, 11.85, 6, '#5cf08a'],
+      [38, 12.9, 3.5, '#e8fbff'], [42, 12.9, 2, '#ff7ab0'], [38, 13.95, 2.5, '#b06ad6'], [41, 13.95, 4.5, '#e8fbff'], [37, 15, 5, '#9fdcf5'],
+      [36, 16.05, 2.5, '#e8fbff'], [39, 16.05, 2, '#b06ad6'], [36, 17.1, 1.5, '#ffcf3d'],
+    ];
+    for (const [x, yy, w, c] of code) s += r(x, yy, w, 0.5, c);
+    s += g('blink cursor', r(41.5, 16, 0.5, 1, '#ffffff'));
+    s += r(34, 9, 13, 0.5, '#ffffff', 0.22) + r(45, 9.5, 1.5, 0.5, '#ffffff', 0.18) + r(46, 10, 0.5, 1, '#ffffff', 0.12) + r(34, 18, 13, 0.5, '#000', 0.15);
+    if (d.acc % 2 === 0) s += rr(45.5, 7.5, 2.5, 2.5, '#ff9ad0') + r(46, 8.5, 1.5, 0.5, '#b04a80', 0.5) + r(47.5, 9.5, 0.5, 0.5, '#e07ab0');
   }
-  // monitor stand + mug with handle and coffee
-  s += r(39, 20, 3, 2, '#2a3344') + r(37, 21, 7, 1, '#2a3344') + r(37, 21, 7, 1, '#ffffff', 0.06);
-  s += r(4, 17, 4, 5, '#f6f1e4') + r(7, 17, 1, 5, '#d8d2c0') + r(8, 18, 2, 1, '#f6f1e4') + r(9, 18, 1, 3, '#f6f1e4') + r(8, 20, 2, 1, '#f6f1e4') + r(5, 17, 2, 1, '#6e4420') + r(4, 19, 4, 1, d.mug || '#e8574a');
-  if (!nobody && !winS && d.steam !== false) s += g('steam', r(5, 14, 1, 2, '#fff', 0.6) + r(6, 12, 1, 2, '#fff', 0.6) + r(5, 11, 1, 1, '#fff', 0.35));
+  s += r(39.5, 20, 2, 1.5, '#2a3344') + r(39.5, 20, 0.5, 1.5, '#3e4a60') + rr(37, 21, 7, 1, '#2a3344') + r(37.5, 21, 6, 0.5, '#3e4a60');
+  // mug with handle, rim and coffee
+  s += outline([[4, 17, 4, 5]], 0.5) + r(8, 18, 1.5, 0.5, INK, 0.5) + r(9.5, 18, 0.5, 2.5, INK, 0.5);
+  s += rr(4, 17, 4, 5, '#f6f1e4') + r(7, 17.5, 1, 4, '#d8d2c0') + r(4.5, 17.5, 0.5, 3.5, '#ffffff', 0.7) + r(7.75, 18.25, 1.5, 0.5, '#f6f1e4') + r(9, 18.25, 0.5, 2.25, '#f6f1e4') + r(7.75, 20.25, 1.5, 0.5, '#f6f1e4') + r(4.5, 17, 3, 0.5, '#6e4420') + r(4, 19, 4, 1, d.mug || '#e8574a') + r(4.5, 19, 1, 0.5, '#ffffff', 0.3);
+  if (!nobody && !winS && d.steam !== false) s += g('steam', r(5, 15.5, 0.5, 1, '#fff', 0.6) + r(5.5, 14.5, 0.5, 1, '#fff', 0.6) + r(5, 13.5, 0.5, 1, '#fff', 0.5) + r(6.5, 15, 0.5, 1, '#fff', 0.5) + r(7, 13.5, 0.5, 1.5, '#fff', 0.45) + r(6.5, 12, 0.5, 1.5, '#fff', 0.35));
   // desk accessory
   s += accessory(d.acc, nobody);
   // desk lamp for the winner
-  if (winS) s += r(1, 10, 5, 2, '#ffcf3d') + r(1, 10, 5, 1, '#fff1b8') + r(2, 12, 3, 1, '#ffffff') + r(3, 12, 1, 10, '#8a7a3a') + r(2, 21, 3, 1, '#5a4a1a');
-  // keyboard (with key pixels) + mouse
-  s += r(20, 21, 12, 1, '#d8d8e0');
-  for (let x = 21; x < 31; x += 2) s += r(x, 21, 1, 1, '#a8a8b8');
-  s += r(34, 21, 2, 1, '#d8d8e0') + r(35, 21, 1, 1, '#a8a8b8');
-  // desk: top with grain, front with bevelled drawers
-  s += r(1, 22, 48, 3, '#b07a46') + r(1, 22, 48, 1, '#c99460') + r(6, 23, 4, 1, '#a06c3a') + r(26, 24, 5, 1, '#a06c3a') + r(40, 23, 3, 1, '#a06c3a');
-  s += r(2, 25, 46, 11, '#8b5a2b') + r(2, 25, 46, 1, '#6e4420') + r(21, 28, 6, 1, '#7f5226') + r(23, 32, 5, 1, '#7f5226') + r(2, 35, 46, 1, '#5e3a1a');
-  for (const x of [5, 31]) s += r(x, 27, 14, 7, '#7a4e25') + r(x, 27, 14, 1, '#8f5e30') + r(x, 33, 14, 1, '#5e3a1a') + r(x + 13, 27, 1, 7, '#5e3a1a');
-  s += r(5, 30, 14, 1, '#6e4420') + r(11, 28, 2, 1, '#ffcf3d') + r(11, 31, 2, 1, '#ffcf3d') + r(11, 29, 2, 1, '#9a7a1a') + r(11, 32, 2, 1, '#9a7a1a') + r(37, 30, 2, 1, '#ffcf3d') + r(37, 31, 2, 1, '#9a7a1a');
+  if (winS) s += outline([[1, 10, 5, 2]], 0.6) + rr(1, 10, 5, 2, '#ffcf3d') + r(1.5, 10, 4, 0.5, '#fff1b8') + rr(1.5, 11.5, 4, 1, '#ffffff') + r(3, 12, 1, 9.5, '#8a7a3a') + r(3, 12, 0.5, 9.5, '#b0a050') + rr(2, 21, 3, 1, '#5a4a1a');
+  // keyboard (two rows of keys) + mouse
+  s += outline([[20, 21, 12, 1], [34, 21, 2, 1]], 0.45) + rr(20, 21, 12, 1, '#d8d8e0');
+  for (let x = 20.5; x < 31.5; x += 1) s += r(x, 21, 0.5, 0.5, '#a8a8b8') + r(x + 0.5, 21.5, 0.5, 0.5, '#bcbcc8');
+  s += rr(34, 21, 2, 1, '#d8d8e0') + r(35, 21, 0.5, 0.5, '#a8a8b8');
+  // desk: top with grain, front with bevelled drawers and brass handles
+  s += r(0.5, 22, 49, 3, INK, 0.55) + r(1, 22, 48, 3, '#b07a46') + r(1, 22, 48, 0.5, '#d8a470') + r(1, 22.5, 48, 0.5, '#c99460') + r(1, 24.5, 48, 0.5, '#9a6838');
+  for (const [x, yy, w] of [[5, 23, 6], [14, 23.5, 4], [26, 23, 7], [39, 23.5, 5], [33.5, 23.5, 2]]) s += r(x, yy, w, 0.5, '#a06c3a');
+  s += r(1.5, 25, 47, 11, INK, 0.55) + r(2, 25, 46, 11, '#8b5a2b') + r(2, 25, 46, 1, '#6e4420') + r(2, 35.5, 46, 0.5, '#5e3a1a');
+  for (const [x, yy, w] of [[21, 28, 6], [22.5, 30.5, 4], [21.5, 33, 5]]) s += r(x, yy, w, 0.5, '#7f5226');
+  for (const x of [5, 31]) s += rr(x, 27, 14, 7, '#7a4e25') + r(x + 0.5, 27, 13, 0.5, '#9a6838') + r(x, 33.5, 14, 0.5, '#5e3a1a') + r(x + 13.5, 27.5, 0.5, 6, '#5e3a1a') + r(x, 27.5, 0.5, 6, '#8f5e30');
+  s += r(5.5, 30.25, 13, 0.5, '#5e3a1a') + r(5.5, 30.75, 13, 0.25, '#9a6838');
+  const handle = (x: number, yy: number) => rr(x, yy, 3, 1, '#ffcf3d') + r(x + 0.5, yy, 1, 0.5, '#fff1b8') + r(x + 0.5, yy + 0.75, 2, 0.25, '#9a7a1a') + r(x + 0.5, yy + 1, 2, 0.5, '#000', 0.2);
+  s += handle(10.5, 28) + handle(10.5, 31.25) + handle(36.5, 29.5);
   return `<svg width="150" height="108" viewBox="0 0 50 36">${s}</svg>`;
 }
 
 // ── door ──────────────────────────────────────────────────
 export function door(night: boolean, open: boolean): string {
   if (open)
-    return `<svg width="104" height="168" viewBox="0 0 26 42">${r(0, 0, 26, 42, '#1d1b2e') + r(0, 0, 26, 2, '#6e4a2e') + r(0, 0, 2, 42, '#6e4a2e') + r(24, 0, 2, 42, '#6e4a2e') + r(10, 4, 14, 38, '#2b2840') + r(14, 8, 6, 34, '#45406a', 0.5) + r(10, 30, 14, 12, '#f29a6b', 0.35) + r(3, 2, 6, 40, '#a8703f') + r(8, 2, 1, 40, '#7a4e25') + r(4, 5, 4, 12, '#8b5a2b') + r(4, 22, 4, 16, '#8b5a2b') + r(4, 5, 4, 1, '#c08a50') + r(4, 22, 4, 1, '#c08a50')}</svg>`;
+    return `<svg width="104" height="168" viewBox="0 0 26 42">${r(0, 0, 26, 42, '#1d1b2e') + r(0, 0, 26, 2, '#6e4a2e') + r(0, 0, 2, 42, '#6e4a2e') + r(24, 0, 2, 42, '#6e4a2e') + r(10, 4, 14, 38, '#2b2840') + r(14, 8, 6, 34, '#45406a', 0.5) + r(12, 6, 10, 0.5, '#fffbe8', 0.35) + r(10, 30, 14, 12, '#f29a6b', 0.35) + r(3, 2, 6, 40, '#a8703f') + r(8.5, 2, 0.5, 40, '#7a4e25') + r(3, 2, 0.5, 40, '#c08a50') + rr(4, 5, 4, 12, '#8b5a2b') + rr(4, 22, 4, 16, '#8b5a2b') + r(4.5, 5, 3, 0.5, '#c08a50') + r(4.5, 22, 3, 0.5, '#c08a50')}</svg>`;
   const c = night ? ['#2a1e14', '#4a3424', '#3a281a', '#0f0e24', '#8a7a3a', '#5a4030'] : ['#6e4a2e', '#a8703f', '#8b5a2b', '#9fdcf5', '#ffcf3d', '#c08a50'];
   return `<svg width="104" height="168" viewBox="0 0 26 42">${
-    r(0, 0, 26, 42, c[0]) + r(2, 2, 22, 40, c[1]) + r(2, 2, 22, 1, c[5]) + r(23, 2, 1, 40, c[0]) +
-    r(4, 4, 18, 14, c[2]) + r(6, 6, 14, 8, c[3]) + r(7, 7, 2, 4, '#ffffff', night ? 0.08 : 0.4) + r(10, 7, 1, 2, '#ffffff', night ? 0.05 : 0.3) + r(6, 13, 14, 1, '#000', 0.2) +
-    r(4, 22, 18, 17, c[2]) + r(4, 22, 18, 1, c[5]) + r(5, 23, 16, 15, '#000', 0.06) +
-    r(19, 20, 3, 2, c[4]) + r(19, 21, 3, 1, '#000', 0.25) + r(18, 23, 1, 2, c[4], 0.6) +
-    r(2, 38, 22, 4, night ? '#3a3456' : '#b8b0a0') + r(2, 38, 22, 1, '#ffffff', 0.15)
+    r(0, 0, 26, 42, c[0]) + r(0.5, 0.5, 25, 0.5, c[5], 0.5) + r(2, 2, 22, 40, c[1]) + r(2, 2, 22, 0.5, c[5]) + r(2, 2, 0.5, 40, c[5]) + r(23.5, 2, 0.5, 40, c[0]) +
+    rr(4, 4, 18, 14, c[2]) + r(4.5, 4, 17, 0.5, '#000', 0.15) + r(4.5, 17.5, 17, 0.5, c[5], 0.6) + rr(6, 6, 14, 8, c[3]) + r(7, 7, 1.5, 4, '#ffffff', night ? 0.08 : 0.45) + r(9, 7, 0.5, 2, '#ffffff', night ? 0.05 : 0.3) + r(6, 13.5, 14, 0.5, '#000', 0.2) + r(6, 6, 14, 0.5, '#000', 0.15) +
+    rr(4, 22, 18, 17, c[2]) + r(4.5, 22, 17, 0.5, '#000', 0.15) + r(4.5, 38.5, 17, 0.5, c[5], 0.6) + r(6, 24, 14, 13, '#000', 0.05) + r(6, 24, 14, 0.5, '#000', 0.08) +
+    rr(18.5, 19.5, 4, 2.5, c[4]) + r(19, 19.5, 2, 0.5, '#ffffff', 0.5) + r(19, 21.5, 3, 0.5, '#000', 0.25) + rr(18, 23, 1, 2, c[4], 0.7) +
+    r(2, 38, 22, 4, night ? '#3a3456' : '#b8b0a0') + r(2, 38, 22, 0.5, '#ffffff', 0.2) + r(2, 41.5, 22, 0.5, '#000', 0.15)
   }</svg>`;
 }
 
-// ── walking character (two-frame walk cycle) ─────────────
+// ── walking character (four-frame walk cycle) ────────────
 export type Carry = 'bag' | 'coffee' | 'none';
-export function walker(look: Look, frame: 0 | 1, carry: Carry = 'bag'): string {
+export function walker(look: Look, frame: 0 | 1 | 2 | 3, carry: Carry = 'bag'): string {
   const [sk, skD] = SKIN[look.skin % 3];
   const h = look.hair;
+  const hD = shade(h, 0.7);
   const sh = look.shirt;
   const shD = shade(sh, 0.78);
-  let s = '';
-  if (look.style === 1 || look.style === 3) s += r(2, 1, 1, look.style === 1 ? 9 : 7, h) + r(11, 1, 1, look.style === 1 ? 9 : 7, h);
-  // legs (alternate)
-  s += frame === 0
-    ? r(3, 15, 3, 6, '#2a3344') + r(8, 15, 3, 5, '#2a3344') + r(2, 21, 4, 2, '#1a1a1a') + r(8, 20, 4, 2, '#1a1a1a') + r(5, 15, 1, 6, '#1d2533')
-    : r(3, 15, 3, 5, '#2a3344') + r(8, 15, 3, 6, '#2a3344') + r(2, 20, 4, 2, '#1a1a1a') + r(8, 21, 4, 2, '#1a1a1a') + r(10, 15, 1, 6, '#1d2533');
+  const bob = frame % 2 === 1 ? 0.5 : 0;
+  const Y = (n: number) => n + bob;
+  // legs per frame: [left leg length, right leg length, left x shift, right x shift]
+  const legs: [number, number, number, number][] = [[6, 5, -0.5, 0.5], [5.5, 5.5, 0, 0], [5, 6, 0.5, -0.5], [5.5, 5.5, 0, 0]];
+  const [ll, rl, lx, rx] = legs[frame];
+  const armSwing = [0, 0.5, 1, 0.5][frame];
+  let s = outline([[3, Y(3), 8, 5], [2, Y(8), 10, 7], [3, 15, 3, ll], [8, 15, 3, rl], [2.5, Y(-0.5), 9, 4]], 0.7);
+  if (look.style === 1 || look.style === 3) s += rr(1.5, Y(1), 1.5, look.style === 1 ? 9 : 7, h) + rr(11, Y(1), 1.5, look.style === 1 ? 9 : 7, h);
+  // legs + shoes
+  s += rr(3 + lx, 15, 3, ll, '#2a3344') + rr(8 + rx, 15, 3, rl, '#2a3344') + r(5 + lx, 15, 0.5, ll, '#1d2533') + r(10 + rx, 15, 0.5, rl, '#1d2533');
+  s += rr(2.5 + lx, 15 + ll - 0.5, 4, 2, '#1a1a1a') + r(3 + lx, 15 + ll - 0.5, 2, 0.5, '#4a4a5a') + rr(7.5 + rx, 15 + rl - 0.5, 4, 2, '#1a1a1a') + r(8 + rx, 15 + rl - 0.5, 2, 0.5, '#4a4a5a');
   // body
-  s += r(2, 8, 10, 7, sh) + r(10, 8, 2, 7, shD) + r(2, 14, 10, 1, '#000', 0.15);
-  if (look.outfit === 0) s += r(5, 8, 4, 1, '#fff') + r(6, 9, 2, 3, '#1d1b2e');
-  else if (look.outfit === 1) s += r(4, 8, 6, 1, shD) + r(5, 9, 1, 2, '#f6f1e4') + r(8, 9, 1, 2, '#f6f1e4');
-  else s += r(5, 8, 4, 7, '#f6f1e4') + r(4, 8, 1, 7, shD) + r(9, 8, 1, 7, shD);
-  // arms swing
-  const armY = frame === 0 ? 9 : 10;
-  s += r(1, armY, 1, 5, sh) + r(1, armY + 5, 1, 1, sk);
-  if (carry === 'bag') s += r(12, 9, 2, 6, '#5a3b20') + r(12, 9, 2, 1, '#7a5230') + r(11, 8, 1, 2, '#5a3b20');
-  else if (carry === 'coffee') s += r(12, armY + 2, 2, 3, '#f6f1e4') + r(12, armY + 3, 2, 1, '#8b5a2b') + r(12, armY + 1, 2, 1, '#2a3344') + r(11, armY + 3, 1, 1, sk);
-  else s += r(12, armY, 1, 5, shD) + r(12, armY + 5, 1, 1, sk);
+  s += rr(2, Y(8), 10, 7, sh) + r(10, Y(8.5), 2, 6, shD) + r(2.5, Y(8.5), 2, 0.5, shade(sh, 1.12)) + r(2, Y(14), 10, 1, '#000', 0.15);
+  if (look.outfit === 0) s += r(5, Y(8), 4, 1, '#fff') + rr(6.25, Y(8.5), 1.5, 1.5, shade(look.mug, 0.6)) + r(6.5, Y(9.5), 1, 3, shade(look.mug, 0.6));
+  else if (look.outfit === 1) s += rr(4, Y(7.5), 6, 1.5, shD) + r(5, Y(9), 0.5, 2, '#f6f1e4') + r(8.5, Y(9), 0.5, 2, '#f6f1e4') + rr(4, Y(11.5), 6, 2, shD);
+  else s += r(5, Y(8), 4, 7, '#f6f1e4') + r(4.5, Y(8), 0.5, 7, shD) + r(9, Y(8), 0.5, 7, shD) + r(4.25, Y(10), 0.5, 0.5, '#ffcf3d') + r(4.25, Y(12), 0.5, 0.5, '#ffcf3d');
+  // near arm swings
+  s += rr(0.5, Y(9 + armSwing), 1.5, 5, sh) + rr(0.5, Y(13.5 + armSwing), 1.5, 1.5, sk);
+  if (carry === 'bag') s += outline([[12, Y(9), 2.5, 6]], 0.6) + rr(12, Y(9), 2.5, 6, '#5a3b20') + rr(12, Y(9), 2.5, 2, '#7a5230') + r(13, Y(10.5), 0.5, 0.5, '#ffcf3d') + r(11.5, Y(8), 0.5, 1.5, '#5a3b20');
+  else if (carry === 'coffee') s += outline([[12, Y(10.5), 2, 3]], 0.6) + rr(12, Y(10.5), 2, 3, '#f6f1e4') + r(12, Y(11.5), 2, 1, '#8b5a2b') + rr(11.75, Y(10), 2.5, 1, '#2a3344') + rr(11, Y(11.5), 1.5, 1.5, sk);
+  else s += rr(12, Y(9 + 1 - armSwing), 1.5, 5, shD) + rr(12, Y(13.5 + 1 - armSwing), 1.5, 1.5, skD);
   // head
-  s += r(3, 3, 8, 5, sk) + r(10, 3, 1, 5, skD) + r(5, 5, 1, 1, '#2b2b2b') + r(8, 5, 1, 1, '#2b2b2b') + r(6, 7, 2, 1, '#b0705a') + r(4, 6, 1, 1, '#f0a090', 0.6) + r(9, 6, 1, 1, '#f0a090', 0.6);
-  if (look.glasses) s += r(4, 4, 3, 1, '#1d1b2e') + r(7, 4, 3, 1, '#1d1b2e') + r(4, 5, 1, 1, '#1d1b2e', 0.6) + r(9, 5, 1, 1, '#1d1b2e', 0.6);
-  s += r(3, 0, 8, 3, h) + r(2, 1, 1, 5, h) + r(11, 1, 1, 5, h) + r(3, 3, 8, 1, h) + r(4, 0, 3, 1, '#ffffff', 0.25);
-  if (look.style === 2) s += r(4, -1, 2, 1, h) + r(8, -1, 2, 1, h);
-  if (look.style === 4) s += r(5, -2, 4, 2, h);
+  s += rr(3, Y(3), 8, 5, sk) + r(10, Y(3.5), 1, 4, skD) + r(5, Y(5), 1, 1.5, '#2b2b2b') + r(8, Y(5), 1, 1.5, '#2b2b2b') + r(5, Y(5), 0.5, 0.5, '#ffffff') + r(8, Y(5), 0.5, 0.5, '#ffffff');
+  s += r(6, Y(7), 2, 0.5, '#b0705a') + r(5.5, Y(6.5), 0.5, 0.5, '#b0705a') + r(8, Y(6.5), 0.5, 0.5, '#b0705a') + r(4, Y(6.5), 1, 0.5, '#f0a090', 0.7) + r(9, Y(6.5), 1, 0.5, '#f0a090', 0.7);
+  if (look.glasses) s += r(4.5, Y(4.5), 2, 0.5, INK) + r(7.5, Y(4.5), 2, 0.5, INK) + r(6.5, Y(5), 1, 0.5, INK) + r(4.5, Y(4.5), 0.5, 2, INK) + r(9, Y(4.5), 0.5, 2, INK);
+  s += rr(2.5, Y(-0.5), 9, 4, h) + r(2.5, Y(1), 1, 5, h) + r(10.5, Y(1), 1, 5, h) + r(3, Y(3), 8, 0.5, h) + r(3.5, Y(3.5), 2, 0.5, h) + r(3, Y(2.5), 8, 0.5, hD) + r(4, Y(0), 3, 0.5, '#ffffff', 0.3);
+  if (look.style === 2) s += r(4, Y(-1.5), 1.5, 1, h) + r(6.5, Y(-2), 1.5, 1.5, h) + r(9, Y(-1.5), 1.5, 1, h);
+  if (look.style === 4) s += rr(5, Y(-2.5), 4, 2.5, h) + r(5.5, Y(-0.5), 3, 0.5, '#e8574a');
   return `<svg width="56" height="96" viewBox="0 0 14 24" style="overflow:visible">${s}</svg>`;
 }
 

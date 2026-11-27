@@ -237,11 +237,13 @@ export class Scene {
     w.style.transform = `translate(${from[0]}px, ${from[1]}px)`;
     this.walkersEl.appendChild(w);
     const spr = w.querySelector('.spr')!;
-    let f: 0 | 1 = 0;
+    // pre-render the four walk frames once, then just swap them
+    const frames = ([0, 1, 2, 3] as const).map((f) => walker(look, f, carry));
+    let f = 0;
     const anim = window.setInterval(() => {
-      f = f ? 0 : 1;
-      spr.innerHTML = walker(look, f, carry);
-    }, 140);
+      f = (f + 1) % 4;
+      spr.innerHTML = frames[f];
+    }, 95);
     const dist = Math.hypot(to[0] - from[0], to[1] - from[1]);
     const dur = Math.max(450, Math.min(1800, (dist * 2.2) / this.speed));
     requestAnimationFrame(() =>

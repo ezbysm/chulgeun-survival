@@ -24,7 +24,6 @@ export const LUNCH_END = 13 * 60;
 export const LUNCH_ESCAPES: { memo: string; log: string }[] = [
   { memo: '점심 먹고 도망', log: '점심 먹으러 나가서 돌아오지 않았다' },
   { memo: '오후 반차 (급)', log: '점심 먹다가 갑자기 반차를 올렸다' },
-  { memo: '외근 (아마도)', log: '"외근 다녀올게요" 메시지만 남기고 사라졌다' },
   { memo: '병원 갑니다', log: '"병원 좀 다녀올게요"… 그리고 돌아오지 않았다' },
 ];
 export const LUNCH_LATE_LINES = ['배불러…', '줄이 너무 길었어요', '커피 사오느라…', '식곤증 온다'];
