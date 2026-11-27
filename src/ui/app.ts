@@ -300,7 +300,7 @@ export class App {
       this.scene.updateDesk(i, {
         steam: g.t < this.steamUntil[i],
         tired: g.t < this.tiredUntil[i] || g.t >= 21 * 60,
-        standing: p.state === 'packing',
+        standing: false,
       });
     });
   }
@@ -329,25 +329,33 @@ export class App {
           this.scene.bubble(e.who, e.text, 'think');
           break;
         case 'attempt':
-          this.scene.bubble(e.who, e.text, 'go');
+          if (e.mode === 'pack' || e.mode === 'sneak' || e.mode === 'taxi') {
+            // actually get up and head for the elevator; the engine decides later whether they make it
+            this.scene.goOut(e.who, look(e.who), e.text, 'bag');
+          } else if (e.mode === 'laptop') this.scene.bubble(e.who, e.text, 'go');
           if (e.mode !== 'laptop') sound.blip();
           break;
         case 'dodge':
-          this.scene.bubble(e.who, e.text, 'go', 1800);
+          if (!this.scene.say(e.who, e.text)) this.scene.bubble(e.who, e.text, 'go', 1800);
           break;
         case 'catch':
-          this.scene.updateDesk(e.who, { standing: false });
-          if (e.by != null) {
-            this.scene.bubble(e.by, '잠깐만요!', 'talk');
-            this.scene.bubble(e.who, '네...?', 'stop');
-          } else {
-            this.scene.bubble(e.who, e.kind === 'hold' ? '이것만 보고 가...' : e.text, 'stop');
-          }
+        {
+          const line = e.by != null ? '네...?' : e.kind === 'hold' ? '이것만 보고 가...' : e.text;
+          if (e.by != null) this.scene.bubble(e.by, '잠깐만요!', 'talk');
+          // turn around — from the corridor, the door or the elevator — and walk back to the desk
+          const who = e.who;
+          const out = this.scene.isOut(who);
+          if (!out) this.scene.bubble(who, line, 'stop');
+          this.scene.comeBack(who, line, () => {
+            if (this.game === g && out) this.scene.bubble(who, e.by != null ? '…' : line, 'stop', 1600);
+          });
           sound.boing();
           break;
+        }
         case 'leave': {
           this.scene.updateDesk(e.who, { state: 'gone', standing: false, memo: { text: e.memo, time: fmt(e.t) } });
-          if (!e.quiet) this.scene.walkOut(e.who, look(e.who), e.say, () => sound.door());
+          if (e.quiet) this.scene.vanish(e.who);
+          else this.scene.walkOut(e.who, look(e.who), e.say, () => sound.door());
           break;
         }
         case 'office':
@@ -361,7 +369,14 @@ export class App {
             sound.alert();
           }
           if (e.id === 'food' || e.id === 'meeting') {
-            for (const i of e.affected.slice(0, 6)) if (g.people[i].state !== 'gone') this.scene.bubble(i, e.id === 'food' ? '야식이다!' : '회의라니…', e.id === 'food' ? 'talk' : 'stop', 2200);
+            for (const i of e.affected) {
+              if (g.people[i].state === 'gone') continue;
+              if (this.scene.isOut(i)) {
+                if (e.id === 'meeting') this.scene.comeBack(i, '회의라니…', () => {});
+                continue;
+              }
+              if (e.affected.indexOf(i) < 6) this.scene.bubble(i, e.id === 'food' ? '야식이다!' : '회의라니…', e.id === 'food' ? 'talk' : 'stop', 2200);
+            }
           }
           break;
         case 'lunchOut': {

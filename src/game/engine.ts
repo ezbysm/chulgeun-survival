@@ -83,6 +83,12 @@ export const LOG_TAG: Record<GameEvent['type'], LogTag> = {
   end: 'event',
 };
 
+/**
+ * Walking to the elevator takes ~20 game minutes (it is shown on screen), so the per-minute
+ * catch chance is scaled down to keep the overall odds of being caught about the same.
+ */
+const WALK_SCALE = 0.22;
+
 /** Hard stop: nobody stays past 03:00. */
 const HARD_CAP = 27 * 60;
 
@@ -320,7 +326,7 @@ export class Game {
     // fewer people left → fewer catches, so the game doesn't drag on
     const crowd = Math.min(1, Math.max(0.45, (left - 1) / 6));
     const late = this.t > 23 * 60 ? 0.5 : 1;
-    return this.tuning.catchPerMin * crowd * late;
+    return this.tuning.catchPerMin * WALK_SCALE * crowd * late;
   }
 
   private attempt(p: Person, def: AttemptDef): GameEvent {
@@ -330,20 +336,20 @@ export class Game {
       case 'pack':
         p.state = 'packing';
         p.packMode = 'pack';
-        p.packLeft = this.rng.int(3, 6);
+        p.packLeft = this.rng.int(16, 28);
         log = `${josa(n, '이/가')} 가방을 챙기기 시작했다`;
         break;
       case 'sneak':
         p.state = 'packing';
         p.packMode = 'sneak';
         p.stealth = true;
-        p.packLeft = this.rng.int(3, 5);
+        p.packLeft = this.rng.int(14, 24);
         log = `${josa(n, '이/가')} 슬금슬금 문 쪽으로 향한다`;
         break;
       case 'taxi':
         p.state = 'packing';
         p.packMode = 'taxi';
-        p.packLeft = this.rng.int(2, 3);
+        p.packLeft = this.rng.int(9, 13);
         log = `${n}: "택시 잡혔다!" 문으로 직행`;
         break;
       case 'laptop':
@@ -411,7 +417,7 @@ export class Game {
       case 'taxi':
         return '택시 타고 퇴근';
       case 'server':
-        return '서버 점검, 퇴근';
+        return 'P4 다운, 퇴근';
       case 'dinner':
         return '회식 갑니다';
       case 'blackout':
@@ -453,8 +459,8 @@ export class Game {
         say = '회식 가요~';
         break;
       case 'server':
-        log = `${n}, 서버 점검 핑계로 퇴근`;
-        say = '점검이라 퇴근!';
+        log = `${n}, Perforce가 죽어서 퇴근`;
+        say = 'p4 sync가 안 돼요~';
         break;
       case 'bye':
         log = `${n}, "먼저 가보겠습니다~" 외치고 문 앞 도착`;
@@ -504,7 +510,7 @@ export class Game {
       case 'server': {
         const ps = rng.shuffle(left).slice(0, 3);
         affected = ps.map((p) => p.id);
-        log = `서버 점검 공지 — ${ps.map((p) => p.name).join(', ')} 즉시 퇴근`;
+        log = `Perforce 서버 다운 — 일을 못 하는 ${ps.map((p) => p.name).join(', ')} 즉시 퇴근`;
         out.push({ type: 'office', t, id: def.id, title: def.title, affected, log });
         leaveAll(ps, 'server');
         return out;

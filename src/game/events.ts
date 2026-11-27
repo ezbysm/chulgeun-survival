@@ -104,7 +104,7 @@ export const OFFICE: OfficeDef[] = [
   { id: 'meeting', title: '회의 연장', desc: '남은 전원 퇴근 지연', from: 15 * 60, minLeft: 2, w: { mild: 3, spicy: 3, rtl: 3 } },
   { id: 'food', title: '야식 도착', desc: '무작위 2명 잔류', from: 19 * 60, minLeft: 3, w: { mild: 2, spicy: 2, rtl: 2 } },
   { id: 'rain', title: '비가 온다', desc: '모두의 퇴근 속도 절반', from: 14 * 60, minLeft: 2, w: { mild: 2, spicy: 2, rtl: 2 } },
-  { id: 'server', title: '서버 점검 공지', desc: '무작위 3명 즉시 퇴근', from: 18 * 60, minLeft: 5, w: { mild: 1.5, spicy: 1.5, rtl: 2 } },
+  { id: 'server', title: 'Perforce 서버 다운', desc: '일을 못 하니 무작위 3명 즉시 퇴근', from: 18 * 60, minLeft: 5, w: { mild: 1.5, spicy: 1.5, rtl: 2 } },
   { id: 'dinner', title: '팀 회식 공지', desc: '1명만 남기고 전원 퇴근', from: 19 * 60, minLeft: 3, w: { mild: 0.2, spicy: 0.5, rtl: 0.3 } },
   { id: 'blackout', title: '정전!', desc: '불이 다시 켜지자 2명이 사라졌다', from: 18 * 60 + 30, minLeft: 4, w: { mild: 0.4, spicy: 1, rtl: 0.7 } },
 ];

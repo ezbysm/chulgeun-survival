@@ -161,7 +161,7 @@ export function win(phase: Phase): string {
 }
 
 // ── desk ──────────────────────────────────────────────────
-export type DeskState = 'work' | 'gone' | 'win' | 'away';
+export type DeskState = 'work' | 'gone' | 'win' | 'away' | 'out';
 export interface DeskLook extends Look {
   state: DeskState;
   tired?: boolean;
@@ -275,8 +275,9 @@ export function deskSvg(d: DeskLook): string {
   const st = d.state;
   const gone = st === 'gone';
   const away = st === 'away';
+  const out = st === 'out'; // stepped away (heading for the elevator): empty chair, screen still on
   const winS = st === 'win';
-  const nobody = gone || away;
+  const nobody = gone || away || out;
   const tired = winS || !!d.tired;
   let s = '';
   // lamp light cone for the last one standing (behind everything) — dithered falloff
@@ -293,6 +294,8 @@ export function deskSvg(d: DeskLook): string {
   } else if (away) {
     s += r(17, 12, 0.5, 10, '#2a2840') + r(32.5, 12, 0.5, 10, '#2a2840') + chair(18, 11, 14, 11);
     s += rr(19, 12.5, 12, 2, d.shirt, 0.75) + r(19.5, 12.5, 11, 0.5, '#ffffff', 0.15); // cardigan over the backrest
+  } else if (out) {
+    s += r(13, 11, 0.5, 12, '#2a2840') + r(32.5, 11, 0.5, 12, '#2a2840') + chair(14, 10, 18, 13);
   } else {
     s += r(15, 10, 0.5, 12, '#2a2840') + r(34.5, 10, 0.5, 12, '#2a2840') + chair(16, 9, 18, 14);
     s += seated(d, d.standing ? -2 : 0, tired);

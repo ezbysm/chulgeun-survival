@@ -1,6 +1,29 @@
 import { win, deskSvg, doorLobby, doorPanel, doorFrame, elevatorDoor, walker, skLogo, plant, corkBoard, SCENE, type Carry, type DeskLook, type Look } from '../render/pixel';
 import type { Phase } from '../game/time';
 
+type Pt = { x: number; y: number; z?: number; k?: number };
+interface Mover {
+  stop(): { pos: Pt; seg: number };
+}
+interface Actor {
+  i: number;
+  look: Look;
+  carry: Carry;
+  where: 'floor' | 'lobby' | 'riding';
+  goal: 'wait' | 'board' | 'back';
+  pending: 'wait' | 'board' | null;
+  pendingSay: string;
+  el: HTMLDivElement;
+  mover: Mover | null;
+  F: Pt[];
+  doorHeld: boolean;
+  waiting: boolean;
+  anim: number;
+  frames: string[];
+  onSeated: (() => void) | null;
+  onDoor: (() => void) | null;
+}
+
 export type BubbleKind = 'think' | 'go' | 'stop' | 'talk';
 const KINDS: Record<BubbleKind, [string, string]> = {
   think: ['#ffffff', '#1d1b2e'],
@@ -366,65 +389,293 @@ export class Scene {
     return { el, moveTo, stop, still };
   }
 
-  /** Lobby walk from the threshold into the elevator; the cab doors close on them. */
-  private ride(look: Look, carry: Carry, done: () => void) {
-    const inside = this.doorEl.querySelector('.inside') as HTMLElement;
-    const riders = this.doorEl.querySelector('.riders') as HTMLElement;
-    const { x: cx, y: cy, w: cw, h: ch } = Scene.CAB;
-    const k = this.doorScale();
-    const kd = k * Scene.DEPTH;
-    const sp = this.sprite(inside, look, carry, 44 - 28 * k, 136 - 96 * k, k);
-    const walkMs = Math.max(420, 1100 / this.speed);
-    this.openElevator();
-    requestAnimationFrame(() => requestAnimationFrame(() => sp.moveTo(44 - 28 * kd, cy + ch - 2 - 96 * kd, kd, walkMs)));
-    window.setTimeout(() => {
-      // step into the cab: hand over to the riders layer (behind the cab doors)
-      sp.stop();
-      const rd = this.sprite(riders, look, carry, cw / 2 - 28 * kd, ch - 2 - 96 * kd, kd);
-      requestAnimationFrame(() => requestAnimationFrame(() => rd.moveTo(cw / 2 - 28 * kd, ch - 5 - 96 * kd, kd, 180)));
-      window.setTimeout(() => {
-        rd.still();
-        const closeMs = Math.max(260, 500 / this.speed);
-        this.closeElevator(0);
-        window.setTimeout(() => {
-          rd.stop();
-          done();
-        }, closeMs + 450);
-      }, 200);
-      void cx;
-    }, walkMs);
+  // ── people out of their seat ─────────────────────────────
+  // Someone who gets up is an "actor" that can be redirected mid-walk: heading out along
+  // the corridor, waiting at the elevator, boarding it, or being called back to the desk.
+  private actors = new Map<number, Actor>();
+  private gen = 0;
+
+  private tf(p: Pt) {
+    return `translate(${p.x}px, ${p.y}px)` + (p.k != null ? ` scale(${p.k})` : '');
   }
 
-  walkOut(i: number, look: Look, say: string, onDoor?: () => void, carry: Carry = 'bag') {
-    const pts = this.route(i);
-    if (!pts) return;
-    let opened = false;
-    const open = () => {
-      if (!opened) {
-        opened = true;
+  /** Walk an element along points; can be stopped mid-segment, returning where it got to. */
+  private follow(el: HTMLElement, pts: Pt[], msPerPx: number, onSeg: (n: number) => void, onDone: () => void): Mover {
+    const gen = this.gen;
+    let n = 1;
+    let timer = 0;
+    let cancelled = false;
+    const step = () => {
+      if (cancelled || gen !== this.gen || !el.isConnected) return;
+      if (n >= pts.length) return onDone();
+      const a = pts[n - 1];
+      const b = pts[n];
+      // distance at the feet, so walking "into the depth" (scale change) takes time too
+      const dist = Math.hypot(b.x - a.x, b.y - a.y) + (a.k != null && b.k != null ? Math.abs(b.k - a.k) * 96 : 0);
+      const ms = Math.max(40, dist * msPerPx);
+      if (b.z != null && a.z != null && b.z < a.z) el.style.zIndex = String(b.z);
+      onSeg(n);
+      el.style.transitionDuration = `${ms}ms`;
+      el.style.transform = this.tf(b);
+      n++;
+      timer = window.setTimeout(() => {
+        if (b.z != null) el.style.zIndex = String(b.z);
+        step();
+      }, ms);
+    };
+    requestAnimationFrame(() => requestAnimationFrame(step));
+    return {
+      stop: () => {
+        cancelled = true;
+        clearTimeout(timer);
+        const t = getComputedStyle(el).transform;
+        const m = new DOMMatrix(t && t !== 'none' ? t : undefined);
+        const pos: Pt = { x: m.e, y: m.f, k: pts[0].k != null ? m.a : undefined, z: el.style.zIndex ? Number(el.style.zIndex) : undefined };
+        el.style.transitionDuration = '0ms';
+        el.style.transform = this.tf(pos);
+        return { pos, seg: Math.min(n - 1, pts.length - 1) };
+      },
+    };
+  }
+
+  private floorRate() {
+    return 1.8 / this.speed;
+  }
+  private lobbyRate() {
+    return 26 / this.speed;
+  }
+  private lobbyPts() {
+    const k = this.doorScale();
+    const kw = k * 0.8;
+    const kd = k * Scene.DEPTH;
+    const { y: cy, h: ch } = Scene.CAB;
+    const off = (Math.random() - 0.5) * 22;
+    return {
+      sill: { x: 44 - 28 * k, y: 136 - 96 * k, k },
+      wait: { x: 44 + off - 28 * kw, y: cy + ch + 8 - 96 * kw, k: kw },
+      cab: { x: 44 - 28 * kd, y: cy + ch - 2 - 96 * kd, k: kd },
+      kd,
+    };
+  }
+
+  private floorWalker(look: Look, carry: Carry, say: string, p: Pt): HTMLDivElement {
+    const w = document.createElement('div');
+    w.className = 'walker';
+    w.innerHTML = `<div class="say"${say ? '' : ' hidden'}>${esc(say)}</div><div class="spr">${walker(look, 0, carry)}</div>`;
+    w.style.transform = this.tf(p);
+    if (p.z != null) w.style.zIndex = String(p.z);
+    this.gridEl.appendChild(w);
+    return w;
+  }
+
+  private startAnim(a: Actor) {
+    clearInterval(a.anim);
+    const target = (a.where === 'floor' ? a.el.querySelector('.spr') : a.el) as HTMLElement;
+    let f = 0;
+    a.anim = window.setInterval(() => (target.innerHTML = a.frames[(f = (f + 1) % 4)]), 95);
+  }
+  private stopAnim(a: Actor) {
+    clearInterval(a.anim);
+    const target = (a.where === 'floor' ? a.el.querySelector('.spr') : a.el) as HTMLElement | null;
+    if (target) target.innerHTML = a.frames[0];
+  }
+
+  /** Change what a walking person is saying (floor only — the lobby is behind glass). */
+  say(i: number, text: string): boolean {
+    const a = this.actors.get(i);
+    if (!a || a.where !== 'floor') return false;
+    const sayEl = a.el.querySelector('.say') as HTMLElement;
+    sayEl.textContent = text;
+    sayEl.hidden = !text;
+    return true;
+  }
+
+  isOut(i: number) {
+    return this.actors.has(i);
+  }
+
+  /** Get up and head for the elevator: wait there, or board straight away. */
+  goOut(i: number, look: Look, say: string, carry: Carry = 'bag', board = false, onDoor?: () => void) {
+    const existing = this.actors.get(i);
+    if (existing) {
+      if (existing.goal === 'back') {
+        // called back but already off again: go once they've sat down
+        existing.pending = board ? 'board' : 'wait';
+        existing.pendingSay = say;
+      } else if (board) this.board(i);
+      if (onDoor) existing.onDoor = onDoor;
+      return;
+    }
+    const F = this.route(i);
+    if (!F) return;
+    if (this.models[i]?.state === 'work') this.updateDesk(i, { state: 'out', standing: false });
+    const a: Actor = {
+      i, look, carry, where: 'floor', goal: board ? 'board' : 'wait', pending: null, pendingSay: '',
+      el: this.floorWalker(look, carry, say, F[0]), mover: null, F, doorHeld: false, waiting: false,
+      anim: 0, frames: ([0, 1, 2, 3] as const).map((f) => walker(look, f, carry)), onSeated: null, onDoor: onDoor ?? null,
+    };
+    this.actors.set(i, a);
+    this.startAnim(a);
+    a.mover = this.follow(a.el, F, this.floorRate(), (n) => {
+      // the door sensor sees them lining up in front of it
+      if (n >= F.length - 2 && !a.doorHeld) {
+        a.doorHeld = true;
         this.openDoor();
       }
-    };
-    const last = pts.length - 1;
-    this.walk(
-      pts,
-      look,
-      say,
-      carry,
-      (_w, stop) => {
-        open();
-        onDoor?.();
-        stop();
-        // the glass doors close behind them while they head for the elevator
-        this.closeDoor(Math.max(450, 900 / this.speed));
-        this.ride(look, carry, () => {});
-      },
-      // the sensor sees them coming: open while they line up in front of the door
-      (n, ms) => {
-        if (n >= last - 1) open();
-        else if (n === last - 2) window.setTimeout(open, Math.max(0, ms - 300));
-      },
-    );
+    }, () => this.enterLobby(a));
+  }
+
+  private enterLobby(a: Actor) {
+    const inside = this.doorEl.querySelector('.inside') as HTMLElement;
+    const L = this.lobbyPts();
+    clearInterval(a.anim);
+    a.el.remove();
+    a.el = document.createElement('div');
+    a.el.className = 'in-walker';
+    a.el.innerHTML = a.frames[0];
+    a.el.style.transform = this.tf(L.sill);
+    inside.appendChild(a.el);
+    a.where = 'lobby';
+    a.onDoor?.();
+    if (a.doorHeld) {
+      a.doorHeld = false;
+      this.closeDoor(Math.max(300, 700 / this.speed));
+    }
+    this.startAnim(a);
+    if (a.goal === 'board') {
+      this.openElevator();
+      a.mover = this.follow(a.el, [L.sill, L.cab], this.lobbyRate(), () => {}, () => this.stepIntoCab(a, L.kd));
+    } else {
+      a.mover = this.follow(a.el, [L.sill, L.wait], this.lobbyRate(), () => {}, () => {
+        a.waiting = true;
+        this.stopAnim(a);
+        if (a.goal === 'board') this.boardNow(a);
+      });
+    }
+  }
+
+  /** The person's leave is confirmed: board the elevator (now, or when they get there). */
+  board(i: number) {
+    const a = this.actors.get(i);
+    if (!a) return;
+    a.goal = 'board';
+    a.pending = null;
+    if (a.where === 'lobby' && a.waiting) this.boardNow(a);
+  }
+
+  private boardNow(a: Actor) {
+    a.where = 'riding';
+    a.waiting = false;
+    const L = this.lobbyPts();
+    this.openElevator();
+    const gen = this.gen;
+    // let the cab doors slide open first
+    window.setTimeout(() => {
+      if (gen !== this.gen) return;
+      a.where = 'lobby';
+      this.startAnim(a);
+      a.where = 'riding';
+      const t = getComputedStyle(a.el).transform;
+      const m = new DOMMatrix(t && t !== 'none' ? t : undefined);
+      a.mover = this.follow(a.el, [{ x: m.e, y: m.f, k: m.a }, L.cab], this.lobbyRate(), () => {}, () => this.stepIntoCab(a, L.kd));
+    }, Math.max(200, 420 / this.speed));
+  }
+
+  private stepIntoCab(a: Actor, kd: number) {
+    const riders = this.doorEl.querySelector('.riders') as HTMLElement;
+    const { w: cw, h: ch } = Scene.CAB;
+    clearInterval(a.anim);
+    a.el.remove();
+    a.where = 'riding';
+    const rd = this.sprite(riders, a.look, a.carry, cw / 2 - 28 * kd, ch - 2 - 96 * kd, kd);
+    requestAnimationFrame(() => requestAnimationFrame(() => rd.moveTo(cw / 2 - 28 * kd, ch - 5 - 96 * kd, kd, 180)));
+    const gen = this.gen;
+    window.setTimeout(() => {
+      if (gen !== this.gen) return;
+      rd.still();
+      this.closeElevator(0);
+      window.setTimeout(() => {
+        rd.stop();
+        if (this.actors.get(a.i) === a) this.actors.delete(a.i);
+      }, Math.max(260, 500 / this.speed) + 450);
+    }, 200);
+  }
+
+  /** Caught: turn around from wherever they are and walk back to the desk. */
+  comeBack(i: number, say: string, onSeated: () => void) {
+    const a = this.actors.get(i);
+    if (!a) return onSeated();
+    if (a.goal === 'back' || a.where === 'riding') return;
+    a.goal = 'back';
+    a.waiting = false;
+    a.onSeated = onSeated;
+    const { pos, seg } = a.mover ? a.mover.stop() : { pos: a.F[0], seg: 0 };
+    if (a.where === 'floor') {
+      this.say(i, say);
+      if (a.doorHeld) {
+        a.doorHeld = false;
+        this.closeDoor(250);
+      }
+      const back = [pos, ...a.F.slice(0, seg).reverse()];
+      this.startAnim(a);
+      a.mover = this.follow(a.el, back, this.floorRate(), () => {}, () => this.seated(a));
+      return;
+    }
+    // in the lobby: walk back out through the glass door, then retrace the corridor
+    const L = this.lobbyPts();
+    this.openDoor();
+    a.doorHeld = true;
+    this.startAnim(a);
+    a.mover = this.follow(a.el, [pos, L.sill], this.lobbyRate(), () => {}, () => {
+      clearInterval(a.anim);
+      a.el.remove();
+      a.where = 'floor';
+      const F = a.F;
+      a.el = this.floorWalker(a.look, a.carry, say, F[F.length - 1]);
+      a.doorHeld = false;
+      this.closeDoor(Math.max(300, 600 / this.speed));
+      this.startAnim(a);
+      a.mover = this.follow(a.el, [...F].reverse(), this.floorRate(), () => {}, () => this.seated(a));
+    });
+  }
+
+  private seated(a: Actor) {
+    clearInterval(a.anim);
+    a.el.remove();
+    if (this.actors.get(a.i) === a) this.actors.delete(a.i);
+    if (this.models[a.i]?.state === 'out') this.updateDesk(a.i, { state: 'work' });
+    a.onSeated?.();
+    if (a.pending) {
+      const board = a.pending === 'board';
+      window.setTimeout(() => this.goOut(a.i, a.look, a.pendingSay, a.carry, board, a.onDoor ?? undefined), 60);
+    }
+  }
+
+  /** Gone without a walk (e.g. during a blackout). */
+  vanish(i: number) {
+    const a = this.actors.get(i);
+    if (!a) return;
+    a.mover?.stop();
+    clearInterval(a.anim);
+    a.el.remove();
+    if (a.doorHeld) this.closeDoor(200);
+    this.actors.delete(i);
+  }
+
+  /** Leave for good: walk all the way out and ride the elevator down. */
+  walkOut(i: number, look: Look, say: string, onDoor?: () => void, carry: Carry = 'bag') {
+    if (this.actors.has(i)) {
+      if (say) this.say(i, say);
+      const a = this.actors.get(i)!;
+      if (onDoor && a.goal !== 'back') a.onDoor = onDoor;
+      if (a.goal === 'back') {
+        a.pending = 'board';
+        a.pendingSay = say;
+        if (onDoor) a.onDoor = onDoor;
+      } else this.board(i);
+      return;
+    }
+    this.goOut(i, look, say, carry, true, onDoor);
   }
 
   walkIn(i: number, look: Look, say: string, onArrive?: () => void, carry: Carry = 'coffee') {
@@ -493,6 +744,13 @@ export class Scene {
     this.doorEl.querySelectorAll('.in-walker').forEach((w) => w.remove());
     this.elevOpen = 0;
     this.doorEl.classList.remove('elev-open');
+    this.gen++;
+    this.actors.forEach((a) => {
+      clearInterval(a.anim);
+      a.el.remove();
+    });
+    this.actors.clear();
+    this.doorEl.querySelectorAll('.riders > *').forEach((w) => w.remove());
     this.renderDoor();
     this.setFinale(false);
     this.lightsOff(false);
