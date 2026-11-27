@@ -17,7 +17,7 @@ export function loadSettings(): Settings {
     const s = JSON.parse(raw) as Partial<Settings>;
     return {
       names: Array.isArray(s.names) ? s.names.filter((n) => typeof n === 'string' && n.trim()).slice(0, 30) : DEFAULTS.names.slice(),
-      flavor: s.flavor === 'mild' || s.flavor === 'spicy' || s.flavor === 'rtl' ? s.flavor : DEFAULTS.flavor,
+      flavor: s.flavor === 'mild' || s.flavor === 'spicy' ? s.flavor : DEFAULTS.flavor,
       speed: s.speed === 1 || s.speed === 2 || s.speed === 4 ? s.speed : DEFAULTS.speed,
       sound: typeof s.sound === 'boolean' ? s.sound : DEFAULTS.sound,
     };

@@ -43,7 +43,7 @@ describe('Game', () => {
     const wins = new Array(n).fill(0);
     const runs = 3000;
     for (let seed = 0; seed < runs; seed++) {
-      const g = new Game(names(n), 'rtl', seed * 7919 + 1);
+      const g = new Game(names(n), 'mild', seed * 7919 + 1);
       g.runToEnd();
       wins[g.winner!]++;
     }

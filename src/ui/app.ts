@@ -102,7 +102,7 @@ export class App {
   private renderStartPanel() {
     const s = this.settings;
     const n = s.names.length;
-    const flavorCls: Record<Flavor, string> = { mild: 'on-green', spicy: 'on-red', rtl: 'on-violet' };
+    const flavorCls: Record<Flavor, string> = { mild: 'on-green', spicy: 'on-red' };
     this.panel.innerHTML = `
       <button class="icon-btn" data-act="sound" title="소리 ${s.sound ? '끄기' : '켜기'}" aria-label="소리 ${s.sound ? '끄기' : '켜기'}">${speakerIcon(s.sound)}</button>
       <div style="display:flex;flex-direction:column;gap:8px">

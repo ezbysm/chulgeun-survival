@@ -130,7 +130,6 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .seg button.ps { font-size: 12px; }
 .seg button.on-red { background: var(--stop); border-color: #ffb3a8; color: #fff; }
 .seg button.on-gold { background: var(--gold); border-color: #fff1b8; color: var(--ink); }
-.seg button.on-violet { background: #6a5ad6; border-color: #c9c4ff; color: #fff; }
 .seg button.on-green { background: var(--go); border-color: #a8f0b4; color: #0f2a15; }
 .start-btn { margin-top: auto; height: 84px; flex: none; background: var(--go); border: 6px solid var(--ink); box-shadow: 0 0 0 4px #a8f0b4, 0 10px 0 4px #2f7a3c; color: #0f2a15; font-size: 38px; display: flex; align-items: center; justify-content: center; gap: 16px; margin-bottom: 14px; }
 .start-btn:active:not(:disabled) { transform: translateY(6px); box-shadow: 0 0 0 4px #a8f0b4, 0 4px 0 4px #2f7a3c; }

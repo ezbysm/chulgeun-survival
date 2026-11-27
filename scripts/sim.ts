@@ -2,7 +2,7 @@
 import { Game } from '../src/game/engine';
 import { fmt } from '../src/game/time';
 import type { Flavor } from '../src/game/events';
-for (const f of ['mild', 'spicy', 'rtl'] as Flavor[]) {
+for (const f of ['mild', 'spicy'] as Flavor[]) {
   for (const n of [2, 4, 8, 12, 20, 30]) {
     const ends: number[] = [];
     let caught = 0, office = 0;
