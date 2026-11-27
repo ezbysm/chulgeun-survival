@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>퇴근 서바이벌 — 창밖 타임라인과 이벤트 카드</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#1d1b2e}
+</style>
+</helmet>
+<div style="width: 1912px; min-height: 1024px; box-sizing: border-box; padding: 48px; display: flex; flex-direction: column; gap: 40px; background: #1d1b2e; color: #f6f1e4; font-family: 'Do Hyeon', sans-serif">
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <div style="font-family: 'Press Start 2P', monospace; font-size: 12px; color: #ffcf3d">TIMELINE</div>
+    <h2 style="margin: 0; font-size: 44px; font-weight: 400">창밖은 게임 시각에 따라 바뀌어요</h2>
+  </div>
+
+  <div style="display: flex; gap: 24px">
+    <sc-for list="{{phases}}" as="p" hint-placeholder-count="5">
+      <div style="display: flex; flex-direction: column; gap: 10px">
+        <dc-import name="Window" phase="{{p.id}}" hint-size="344px,184px"></dc-import>
+        <div style="display: flex; justify-content: space-between; align-items: baseline">
+          <span style="font-size: 26px">{{p.name}}</span>
+          <span style="font-family: 'Press Start 2P', monospace; font-size: 11px; color: #b9b2d6">{{p.range}}</span>
+        </div>
+        <div style="font-size: 18px; color: #b9b2d6; width: 344px">{{p.desc}}</div>
+      </div>
+    </sc-for>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <div style="font-family: 'Press Start 2P', monospace; font-size: 12px; color: #ffcf3d">EVENTS</div>
+    <h2 style="margin: 0; font-size: 44px; font-weight: 400">이벤트 카드</h2>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px">
+    <sc-for list="{{groups}}" as="g" hint-placeholder-count="4">
+      <div style="display: flex; flex-direction: column; gap: 10px; background: #2b2840; border: 4px solid #45406a; padding: 18px">
+        <div style="display: flex; align-items: center; gap: 10px">
+          <span style="width: 18px; height: 18px; background: {{g.c}}; border: 3px solid #0f0e1a"></span>
+          <span style="font-size: 28px">{{g.title}}</span>
+        </div>
+        <div style="font-size: 18px; color: #b9b2d6; margin-bottom: 4px">{{g.desc}}</div>
+        <sc-for list="{{g.items}}" as="it" hint-placeholder-count="6">
+          <div style="display: flex; flex-direction: column; gap: 4px; background: #1d1b2e; border: 3px solid #0f0e1a; padding: 10px 12px">
+            <span style="align-self: flex-start; background: {{g.c}}; color: {{g.fg}}; border: 3px solid #0f0e1a; padding: 1px 8px; font-size: 19px">{{it.say}}</span>
+            <span style="font-size: 17px; color: #d6d0ee">{{it.fx}}</span>
+          </div>
+        </sc-for>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1912,"height":1024}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      phases: [
+        { id: 'morning', name: '아침', range: '09-12', desc: '맑은 하늘, 구름이 천천히 흘러가요' },
+        { id: 'noon', name: '한낮', range: '12-17', desc: '해가 가장 높이, 건물 불은 거의 꺼짐' },
+        { id: 'sunset', name: '노을', range: '17-19', desc: '퇴근 러시 시작, 창문에 불이 하나둘' },
+        { id: 'night', name: '밤', range: '19-22', desc: '달과 별, 건너편 빌딩도 야근 중' },
+        { id: 'late', name: '심야', range: '22-', desc: '불 켜진 창이 몇 개 안 남았어요' }
+      ],
+      groups: [
+        { title: '퇴근 시도', c: '#5cc46b', fg: '#0f2a15', desc: '성공하면 자리에 퇴근 메모가 남아요', items: [
+          { say: '가방 챙기는 중', fx: '잠시 후 문으로 이동 (중간에 붙잡힐 수 있음)' },
+          { say: '먼저 가보겠습니다~', fx: '즉시 퇴근' },
+          { say: 'regression 전부 PASS', fx: '즉시 퇴근, 자리 메모 "PASS 확인, 퇴근"' },
+          { say: '노트북 미리 닫아둠', fx: '칼퇴 버프: 다음 퇴근 확률 크게 증가' },
+          { say: '슬금슬금…', fx: '몰래 퇴근, 붙잡힘 이벤트 1회 무시' },
+          { say: '택시 잡혔다!', fx: '문 앞에서 붙잡혀도 그대로 퇴근' }
+        ] },
+        { title: '붙잡힘', c: '#e8574a', fg: '#ffffff', desc: '일어섰다가 다시 자리에 앉아요', items: [
+          { say: '이것만 보고 가', fx: '다시 착석, 퇴근 시각 크게 늦어짐' },
+          { say: '잠깐만요!', fx: '부른 사람과 불린 사람 둘 다 잔류' },
+          { say: '야간 regression FAIL', fx: '가장 크게 늦어짐 (최대 타격)' },
+          { say: 'timing violation 발견', fx: '다시 착석, 중간 지연' },
+          { say: 'PR 리뷰 요청 도착', fx: '다시 착석, 짧은 지연' },
+          { say: '엘리베이터 앞 호출', fx: '문 앞까지 갔다가 자리로 복귀' }
+        ] },
+        { title: '혼잣말', c: '#ffffff', fg: '#1d1b2e', desc: '근무 중에 뜨는 분위기용 말풍선', items: [
+          { say: '아 집에 가고 싶다', fx: '효과 없음, 피곤한 표정으로 바뀜' },
+          { say: '퇴근까지 몇 분이지', fx: '효과 없음' },
+          { say: '오늘은 꼭 칼퇴한다', fx: '퇴근 확률 소폭 증가' },
+          { say: '커피 한 잔 더…', fx: '머그잔 김이 다시 올라옴' },
+          { say: '이거 누가 짰어… 아 나구나', fx: '효과 없음' },
+          { say: '시뮬레이션 99%에서 멈춤', fx: '퇴근 확률 소폭 감소' }
+        ] },
+        { title: '돌발 상황', c: '#ffcf3d', fg: '#1d1b2e', desc: '사무실 전체에 한꺼번에 적용돼요', items: [
+          { say: '회의 연장', fx: '남은 전원 퇴근 지연' },
+          { say: '야식 도착', fx: '무작위 2명이 먹고 가느라 잔류' },
+          { say: '비가 온다', fx: '모두의 퇴근 속도 절반' },
+          { say: '서버 점검 공지', fx: '무작위 3명 즉시 퇴근' },
+          { say: '팀 회식 공지', fx: '무작위 1명만 남기고 전원 퇴근 (즉시 결판)' },
+          { say: '정전!', fx: '화면이 잠깐 깜깜, 다시 켜지면 2명 사라짐' }
+        ] }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

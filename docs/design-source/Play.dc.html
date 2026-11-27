@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>퇴근 서바이벌 — 진행 화면</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#1d1b2e}
+a{color:#ffcf3d}a:hover{color:#fff1b8}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1024px; display: flex; font-family: 'Do Hyeon', sans-serif; background: #1d1b2e; overflow: hidden">
+
+  <div style="width: 1040px; height: 1024px; display: flex; flex-direction: column; position: relative">
+    <div style="height: 232px; flex: none; box-sizing: border-box; background: #d9c9a8; background-image: repeating-linear-gradient(90deg, #d9c9a8 0 60px, #d1c09d 60px 64px); border-bottom: 12px solid #7a5c40; position: relative; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 48px">
+      <div style="position: absolute; left: 0; right: 0; top: 0; height: 14px; background: #c4b28e; border-bottom: 4px solid #b09e78"></div>
+      <div style="margin-bottom: 18px"><dc-import name="Window" phase="sunset" hint-size="344px,184px"></dc-import></div>
+
+      <div style="display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 26px">
+        <div style="background: #1d1b2e; border: 6px solid #f6f1e4; box-shadow: 0 0 0 4px #1d1b2e, 6px 6px 0 4px rgba(29,27,46,0.25); padding: 14px 20px; font-family: 'Press Start 2P', monospace; font-size: 36px; color: #ffcf3d; letter-spacing: 2px">18:47</div>
+        <div style="font-size: 20px; color: #4a3826">정시 퇴근 47분 경과 · 노을</div>
+      </div>
+
+      <div style="display: flex; align-items: flex-end; gap: 14px">
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 4px; margin-bottom: 2px">
+          <div style="background: #ffffff; border: 3px solid #1d1b2e; padding: 2px 10px; font-size: 18px; color: #1d1b2e; white-space: nowrap">먼저 가보겠습니다~</div>
+          <svg width="56" height="96" viewBox="0 0 14 24" role="img" aria-label="퇴근하는 하은" style="shape-rendering: crispEdges">
+            <rect x="3" y="0" width="8" height="3" fill="#3d2414"/><rect x="2" y="1" width="1" height="6" fill="#3d2414"/><rect x="11" y="1" width="1" height="6" fill="#3d2414"/>
+            <rect x="3" y="3" width="8" height="5" fill="#f2c9a0"/><rect x="3" y="3" width="8" height="1" fill="#3d2414"/>
+            <rect x="5" y="5" width="1" height="1" fill="#2b2b2b"/><rect x="8" y="5" width="1" height="1" fill="#2b2b2b"/><rect x="6" y="7" width="2" height="1" fill="#b0705a"/>
+            <rect x="2" y="8" width="10" height="7" fill="#b06ad6"/><rect x="5" y="8" width="4" height="1" fill="#ffffff"/>
+            <rect x="12" y="9" width="2" height="6" fill="#5a3b20"/><rect x="11" y="8" width="1" height="2" fill="#5a3b20"/>
+            <rect x="1" y="9" width="1" height="5" fill="#b06ad6"/>
+            <rect x="3" y="15" width="3" height="6" fill="#2a3344"/><rect x="8" y="15" width="3" height="5" fill="#2a3344"/>
+            <rect x="2" y="21" width="4" height="2" fill="#1a1a1a"/><rect x="8" y="20" width="4" height="2" fill="#1a1a1a"/>
+          </svg>
+        </div>
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 6px">
+          <div style="background: #2f9e57; color: #ffffff; font-family: 'Press Start 2P', monospace; font-size: 12px; padding: 6px 12px; border: 4px solid #1d1b2e">EXIT</div>
+          <svg width="104" height="168" viewBox="0 0 26 42" aria-hidden="true" style="display: block; shape-rendering: crispEdges">
+            <rect width="26" height="42" fill="#1d1b2e"/><rect x="0" y="0" width="26" height="2" fill="#6e4a2e"/>
+            <rect x="0" y="0" width="2" height="42" fill="#6e4a2e"/><rect x="24" y="0" width="2" height="42" fill="#6e4a2e"/>
+            <rect x="3" y="2" width="6" height="40" fill="#a8703f"/><rect x="4" y="5" width="4" height="12" fill="#8b5a2b"/><rect x="4" y="22" width="4" height="16" fill="#8b5a2b"/>
+            <rect x="10" y="30" width="14" height="12" fill="#f29a6b" fill-opacity="0.35"/>
+          </svg>
+        </div>
+      </div>
+    </div>
+
+    <div style="flex: 1; background: #c79a6b; background-image: repeating-linear-gradient(0deg, #c79a6b 0 44px, #b88a5c 44px 48px); padding: 26px 32px 0; box-sizing: border-box">
+      <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); row-gap: 14px; column-gap: 8px; justify-items: center">
+        <sc-for list="{{desks}}" as="d" hint-placeholder-count="20">
+          <dc-import name="Desk" item="{{d}}" hint-size="176px,172px"></dc-import>
+        </sc-for>
+      </div>
+    </div>
+  </div>
+
+  <div style="width: 400px; height: 1024px; box-sizing: border-box; padding: 40px 32px; display: flex; flex-direction: column; gap: 22px; background: #1d1b2e; border-left: 8px solid #0f0e1a; color: #f6f1e4">
+    <div style="display: flex; align-items: baseline; justify-content: space-between">
+      <h2 style="margin: 0; font-size: 36px; font-weight: 400">사무실 현황</h2>
+      <div style="font-family: 'Press Start 2P', monospace; font-size: 12px; color: #ffcf3d">2x</div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+      <div style="background: #2b2840; border: 3px solid #45406a; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px">
+        <div style="font-size: 17px; color: #b9b2d6">남은 사람</div>
+        <div style="font-family: 'Press Start 2P', monospace; font-size: 22px; color: #ffb3a8">13</div>
+      </div>
+      <div style="background: #2b2840; border: 3px solid #45406a; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px">
+        <div style="font-size: 17px; color: #b9b2d6">퇴근</div>
+        <div style="font-family: 'Press Start 2P', monospace; font-size: 22px; color: #a8f0b4">7</div>
+      </div>
+      <div style="background: #2b2840; border: 3px solid #45406a; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px">
+        <div style="font-size: 17px; color: #b9b2d6">붙잡힘</div>
+        <div style="font-family: 'Press Start 2P', monospace; font-size: 22px; color: #ffcf3d">9</div>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <div style="font-size: 20px; color: #b9b2d6">말풍선 종류</div>
+      <div style="display: flex; flex-wrap: wrap; gap: 6px; font-size: 17px">
+        <span style="background: #ffffff; color: #1d1b2e; border: 3px solid #0f0e1a; padding: 1px 8px">혼잣말</span>
+        <span style="background: #5cc46b; color: #0f2a15; border: 3px solid #0f0e1a; padding: 1px 8px">퇴근 시도</span>
+        <span style="background: #e8574a; color: #ffffff; border: 3px solid #0f0e1a; padding: 1px 8px">붙잡힘</span>
+        <span style="background: #ffcf3d; color: #1d1b2e; border: 3px solid #0f0e1a; padding: 1px 8px">부르는 사람</span>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0">
+      <div style="font-size: 20px; color: #b9b2d6">이벤트 로그</div>
+      <div style="display: flex; flex-direction: column; gap: 9px; background: #0f0e1a; border: 3px solid #45406a; padding: 12px; flex: 1; overflow: hidden">
+        <sc-for list="{{log}}" as="e" hint-placeholder-count="10">
+          <div style="display: flex; gap: 8px; align-items: flex-start; font-size: 18px; line-height: 1.35">
+            <span style="font-family: 'Press Start 2P', monospace; font-size: 9px; color: #8a83ad; padding-top: 6px; flex: none">{{e.t}}</span>
+            <span style="flex: none; background: {{e.c}}; color: #0f0e1a; padding: 0 6px; font-size: 15px">{{e.tag}}</span>
+            <span>{{e.text}}</span>
+          </div>
+        </sc-for>
+      </div>
+    </div>
+
+    <div style="display: flex; gap: 10px">
+      <button style="flex: 1; height: 52px; background: #2b2840; border: 3px solid #6c6699; color: #f6f1e4; font-family: 'Do Hyeon', sans-serif; font-size: 22px">일시정지</button>
+      <a href="Result.dc.html" style="flex: 1; height: 52px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: #ffcf3d; border: 3px solid #fff1b8; color: #1d1b2e; text-decoration: none; font-size: 22px">빨리감기</a>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1024}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const names = ['민준','서연','도윤','하은','지호','수아','현우','지민','예준','채원','시우','유나','준서','소율','건우','다은','우진','서윤','태윤','하린'];
+    const hair = ['#2b1d14','#6b3b1f','#1a1a1a','#3d2414','#8a4b25'];
+    const shirt = ['#4f7cd6','#e8574a','#5cc46b','#b06ad6','#ffcf3d','#4fc4c0','#f08a3c','#e86aa8','#7a8aa0','#2f9e8a'];
+    const gone = { 1: '18:02', 3: '18:47', 5: '18:33', 9: '18:05', 12: '18:21', 15: '18:40', 18: '18:11' };
+    const goneText = { 1: '칼퇴 완료', 3: '퇴근했습니다', 5: 'PASS 확인, 퇴근', 9: '퇴근했습니다', 12: '육퇴 아니고 퇴근', 15: '퇴근했습니다', 18: '내일 봬요' };
+    const say = {
+      0: ['이것만 보고 가...', 'stop'], 2: ['아 집에 가고 싶다', 'think'], 6: ['잠깐만요!', 'talk'],
+      7: ['네...?', 'stop'], 8: ['가방 챙기는 중', 'go'], 11: ['퇴근까지 몇 분이지', 'think'],
+      13: ['regression 왜 아직…', 'think'], 16: ['오늘은 꼭 칼퇴한다', 'think'], 19: ['슬금슬금…', 'go']
+    };
+    const desks = names.map((n, i) => {
+      const base = { name: n, hair: hair[i % 5], shirt: shirt[(i * 3) % 10], mug: shirt[(i * 7 + 2) % 10] };
+      if (gone[i]) return { ...base, state: 'gone', goneText: goneText[i], goneTime: gone[i] };
+      const s = say[i];
+      return { ...base, state: 'work', tired: i === 2 || i === 13, bubble: s && s[0], kind: s && s[1] };
+    });
+    return {
+      desks,
+      log: [
+        { t: '18:47', tag: '퇴근', c: '#5cc46b', text: '하은, "먼저 가보겠습니다~" 외치고 문 앞 도착' },
+        { t: '18:46', tag: '시도', c: '#5cc46b', text: '예준이 가방을 챙기기 시작했다' },
+        { t: '18:45', tag: '붙잡힘', c: '#e8574a', text: '현우가 지민을 불러 세웠다. "잠깐만요! 이거 리뷰 좀…"' },
+        { t: '18:41', tag: '붙잡힘', c: '#e8574a', text: '민준, 퇴근 직전 "이것만 보고 가" 메일 수신' },
+        { t: '18:40', tag: '퇴근', c: '#5cc46b', text: '다은, 아무도 모르게 사라졌다' },
+        { t: '18:33', tag: '퇴근', c: '#5cc46b', text: '수아, 야간 regression 전부 PASS. 칼같이 퇴장' },
+        { t: '18:30', tag: '혼잣말', c: '#ffffff', text: '도윤: "아 집에 가고 싶다"' },
+        { t: '18:20', tag: '이벤트', c: '#ffcf3d', text: '회의 연장 — 남은 전원 10분 지연' },
+        { t: '18:11', tag: '퇴근', c: '#5cc46b', text: '서윤, 내일 봬요 메모 남기고 퇴근' },
+        { t: '18:02', tag: '퇴근', c: '#5cc46b', text: '서연, 정시 칼퇴. 오늘의 1등' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

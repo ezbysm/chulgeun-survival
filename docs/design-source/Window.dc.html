@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>창문 — 시간대별</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 344px; height: 184px; box-sizing: border-box; padding: 4px; background: {{frameOuter}}">
+  <svg width="336" height="176" viewBox="0 0 84 44" role="img" aria-label="{{label}}" style="display: block; shape-rendering: crispEdges">
+    <rect width="84" height="44" fill="{{frame}}"/>
+    <rect x="2" y="2" width="80" height="40" fill="{{sky1}}"/>
+    <rect x="2" y="14" width="80" height="10" fill="{{sky2}}"/>
+    <rect x="2" y="24" width="80" height="18" fill="{{sky3}}"/>
+    <sc-if value="{{stars}}" hint-placeholder-val="{{ false }}">
+      <rect x="8" y="5" width="1" height="1" fill="#ffffff"/><rect x="17" y="10" width="1" height="1" fill="#ffffff"/><rect x="27" y="4" width="1" height="1" fill="#ffffff"/>
+      <rect x="33" y="12" width="1" height="1" fill="#c9c4ff"/><rect x="47" y="6" width="1" height="1" fill="#ffffff"/><rect x="55" y="15" width="1" height="1" fill="#c9c4ff"/>
+      <rect x="74" y="12" width="1" height="1" fill="#ffffff"/><rect x="12" y="17" width="1" height="1" fill="#c9c4ff"/><rect x="62" y="3" width="1" height="1" fill="#ffffff"/>
+      <rect x="24" y="15" width="1" height="1" fill="#ffffff"/><rect x="77" y="5" width="1" height="1" fill="#c9c4ff"/>
+    </sc-if>
+    <sc-if value="{{clouds}}" hint-placeholder-val="{{ true }}">
+      <rect x="10" y="7" width="8" height="2" fill="{{cloud}}"/><rect x="7" y="9" width="15" height="2" fill="{{cloud}}"/><rect x="9" y="11" width="10" height="1" fill="{{cloudShade}}"/>
+      <rect x="50" y="11" width="6" height="2" fill="{{cloud}}"/><rect x="47" y="13" width="12" height="2" fill="{{cloud}}"/><rect x="48" y="15" width="9" height="1" fill="{{cloudShade}}"/>
+    </sc-if>
+    <rect x="{{orbX}}" y="{{orbY}}" width="6" height="6" fill="{{orb}}"/>
+    <rect x="{{orbX1}}" y="{{orbY1}}" width="8" height="4" fill="{{orb}}"/>
+    <sc-if value="{{moon}}" hint-placeholder-val="{{ false }}">
+      <rect x="{{moonCutX}}" y="{{orbY}}" width="4" height="4" fill="{{sky1}}"/>
+    </sc-if>
+    <rect x="2" y="26" width="11" height="16" fill="{{b1}}"/><rect x="5" y="23" width="1" height="3" fill="{{b1}}"/>
+    <rect x="13" y="19" width="10" height="23" fill="{{b2}}"/><rect x="15" y="17" width="4" height="2" fill="{{b2}}"/>
+    <rect x="23" y="29" width="13" height="13" fill="{{b3}}"/>
+    <rect x="36" y="13" width="9" height="29" fill="{{b2}}"/><rect x="40" y="9" width="1" height="4" fill="{{b2}}"/><rect x="40" y="9" width="1" height="1" fill="{{beacon}}"/>
+    <rect x="45" y="23" width="15" height="19" fill="{{b1}}"/><rect x="51" y="19" width="5" height="4" fill="{{b3}}"/><rect x="50" y="18" width="7" height="1" fill="{{b3}}"/>
+    <rect x="60" y="27" width="10" height="15" fill="{{b3}}"/>
+    <rect x="70" y="21" width="12" height="21" fill="{{b2}}"/><rect x="73" y="19" width="6" height="2" fill="{{b2}}"/>
+    <sc-for list="{{wins}}" as="w" hint-placeholder-count="20">
+      <rect x="{{w.x}}" y="{{w.y}}" width="2" height="2" fill="{{w.c}}"/>
+    </sc-for>
+    <rect x="2" y="40" width="80" height="2" fill="{{street}}"/>
+    <rect x="41" y="2" width="2" height="40" fill="{{frame}}"/>
+    <rect x="2" y="21" width="80" height="1" fill="{{frame}}" fill-opacity="0.5"/>
+    <rect x="3" y="3" width="2" height="8" fill="#ffffff" fill-opacity="0.35"/><rect x="44" y="3" width="2" height="8" fill="#ffffff" fill-opacity="0.35"/>
+    <rect x="0" y="42" width="84" height="2" fill="{{sill}}"/>
+  </svg>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"phase":{"editor":"enum","options":["morning","noon","sunset","night","late"],"default":"morning"},"$preview":{"width":344,"height":184}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const P = {
+      morning: { label: '아침 창밖', sky1: '#9fdcf5', sky2: '#b8e6f7', sky3: '#d6f0f2', orb: '#ffe27a', orbX: 66, orbY: 18, clouds: true, cloud: '#ffffff', cloudShade: '#d6eef8', b: ['#6d8bb8', '#5c7aa8', '#7f9cc6'], lit: 0.08, litC: '#fff4c2', off: '#3e5580', street: '#8a96a8', beacon: '#e8574a', frame: '#f6f1e4', sill: '#d8ccb0', frameOuter: '#8a6a4a' },
+      noon:    { label: '한낮 창밖', sky1: '#5cbcf0', sky2: '#78caf3', sky3: '#9dd8f5', orb: '#fff1a8', orbX: 30, orbY: 5, clouds: true, cloud: '#ffffff', cloudShade: '#cde8f7', b: ['#7f9cc6', '#6d8bb8', '#90abd2'], lit: 0.03, litC: '#fff4c2', off: '#4a6491', street: '#9aa6b8', beacon: '#e8574a', frame: '#f6f1e4', sill: '#d8ccb0', frameOuter: '#8a6a4a' },
+      sunset:  { label: '노을 창밖', sky1: '#5a3f8a', sky2: '#b0568a', sky3: '#f29a6b', orb: '#ffd27a', orbX: 60, orbY: 24, clouds: true, cloud: '#f7b48a', cloudShade: '#c76a7a', b: ['#2f2a52', '#26224a', '#3a3466'], lit: 0.4, litC: '#ffe27a', off: '#1d1a38', street: '#3a3050', beacon: '#ff6a5a', frame: '#f6f1e4', sill: '#c8b794', frameOuter: '#7a5c40' },
+      night:   { label: '밤 창밖', sky1: '#1a1840', sky2: '#22205a', sky3: '#2c2a6a', orb: '#f6f1e4', orbX: 64, orbY: 5, moon: true, stars: true, b: ['#1d1a38', '#181530', '#221e40'], lit: 0.55, litC: '#ffe27a', off: '#141128', street: '#2a2440', beacon: '#ff6a5a', frame: '#d8ccb0', sill: '#a8987a', frameOuter: '#4a3a2a' },
+      late:    { label: '심야 창밖', sky1: '#0b0a1e', sky2: '#0f0e26', sky3: '#14122e', orb: '#f6f1e4', orbX: 22, orbY: 4, moon: true, stars: true, b: ['#13112a', '#0f0d22', '#171432'], lit: 0.12, litC: '#ffd27a', off: '#0b0a1c', street: '#1a1630', beacon: '#ff6a5a', frame: '#4a4466', sill: '#3a3456', frameOuter: '#1f1b33' }
+    };
+    const p = P[this.props.phase] || P.morning;
+    const blocks = [[4, 28, 3, 4], [15, 21, 3, 6], [25, 31, 3, 3], [38, 15, 2, 8], [47, 25, 4, 5], [62, 29, 3, 4], [72, 23, 3, 6]];
+    const wins = [];
+    let seed = 7;
+    blocks.forEach(([x0, y0, cols, rows]) => {
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        seed = (seed * 9301 + 49297) % 233280;
+        wins.push({ x: x0 + c * 3, y: y0 + r * 3, c: seed / 233280 < p.lit ? p.litC : p.off });
+      }
+    });
+    return {
+      ...p, wins, stars: !!p.stars, moon: !!p.moon, clouds: !!p.clouds,
+      cloud: p.cloud || '#ffffff', cloudShade: p.cloudShade || '#ffffff',
+      orbX1: p.orbX - 1, orbY1: p.orbY + 1, moonCutX: p.orbX + 2,
+      b1: p.b[0], b2: p.b[1], b3: p.b[2]
+    };
+  }
+}
+</script>
+</body>
+</html>

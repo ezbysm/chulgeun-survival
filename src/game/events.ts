@@ -1,0 +1,102 @@
+/**
+ * Event line tables. Each flavor (순한맛 / 매운맛 / RTL맛) scales the weight of each line.
+ * Keep effects data-driven so custom team lines (roadmap: JSON) can plug in later.
+ */
+export type Flavor = 'mild' | 'spicy' | 'rtl';
+export const FLAVORS: { id: Flavor; label: string }[] = [
+  { id: 'mild', label: '순한맛' },
+  { id: 'spicy', label: '매운맛' },
+  { id: 'rtl', label: 'RTL맛' },
+];
+type W = Record<Flavor, number>;
+
+/** Per-flavor tuning knobs. */
+export const FLAVOR_TUNING: Record<Flavor, { catchPerMin: number; officePerMin: number }> = {
+  mild: { catchPerMin: 0.12, officePerMin: 0.004 },
+  spicy: { catchPerMin: 0.24, officePerMin: 0.009 },
+  rtl: { catchPerMin: 0.2, officePerMin: 0.006 },
+};
+
+// ── 퇴근 시도 ─────────────────────────────────────────────
+export type AttemptId = 'pack' | 'bye' | 'pass' | 'laptop' | 'sneak' | 'taxi';
+export interface AttemptDef {
+  id: AttemptId;
+  text: string;
+  w: W;
+}
+export const ATTEMPTS: AttemptDef[] = [
+  { id: 'pack', text: '가방 챙기는 중', w: { mild: 5, spicy: 5, rtl: 4 } },
+  { id: 'bye', text: '먼저 가보겠습니다~', w: { mild: 3, spicy: 1.5, rtl: 1.5 } },
+  { id: 'pass', text: 'regression 전부 PASS', w: { mild: 0.4, spicy: 0.4, rtl: 2.5 } },
+  { id: 'laptop', text: '노트북 미리 닫아둠', w: { mild: 1.5, spicy: 1.5, rtl: 1.2 } },
+  { id: 'sneak', text: '슬금슬금…', w: { mild: 2, spicy: 2, rtl: 1.5 } },
+  { id: 'taxi', text: '택시 잡혔다!', w: { mild: 1, spicy: 1, rtl: 1 } },
+];
+
+// ── 붙잡힘 ───────────────────────────────────────────────
+export type CatchId = 'hold' | 'call' | 'fail' | 'timing' | 'pr' | 'elevator';
+export interface CatchDef {
+  id: CatchId;
+  text: string;
+  /** delay in game minutes before the person may try again */
+  delay: [number, number];
+  w: W;
+}
+export const CATCHES: CatchDef[] = [
+  { id: 'hold', text: '이것만 보고 가', delay: [45, 75], w: { mild: 4, spicy: 4, rtl: 2 } },
+  { id: 'call', text: '잠깐만요!', delay: [25, 40], w: { mild: 3, spicy: 3, rtl: 2 } },
+  { id: 'fail', text: '야간 regression FAIL', delay: [90, 130], w: { mild: 0.3, spicy: 1.2, rtl: 3.5 } },
+  { id: 'timing', text: 'timing violation 발견', delay: [40, 60], w: { mild: 0.3, spicy: 1, rtl: 3 } },
+  { id: 'pr', text: 'PR 리뷰 요청 도착', delay: [15, 25], w: { mild: 1.2, spicy: 1.5, rtl: 3 } },
+  { id: 'elevator', text: '엘리베이터 앞 호출', delay: [20, 35], w: { mild: 2, spicy: 2, rtl: 1.5 } },
+];
+
+// ── 혼잣말 ───────────────────────────────────────────────
+export type ThinkEffect = 'none' | 'buffUp' | 'buffDown' | 'coffee';
+export interface ThinkDef {
+  text: string;
+  effect: ThinkEffect;
+  /** shows the tired face while the bubble is up */
+  tired?: boolean;
+  /** only before this game minute (e.g. morning-only lines) */
+  before?: number;
+  w: W;
+}
+export const THINKS: ThinkDef[] = [
+  { text: '아 집에 가고 싶다', effect: 'none', tired: true, w: { mild: 3, spicy: 3, rtl: 2 } },
+  { text: '퇴근까지 몇 분이지', effect: 'none', w: { mild: 2, spicy: 2, rtl: 1.5 } },
+  { text: '오늘은 꼭 칼퇴한다', effect: 'buffUp', w: { mild: 2, spicy: 2, rtl: 1.5 } },
+  { text: '커피 한 잔 더…', effect: 'coffee', tired: true, w: { mild: 2, spicy: 2, rtl: 2 } },
+  { text: '이거 누가 짰어… 아 나구나', effect: 'none', w: { mild: 1.5, spicy: 1.5, rtl: 2.5 } },
+  { text: '시뮬레이션 99%에서 멈춤', effect: 'buffDown', tired: true, w: { mild: 0.5, spicy: 1, rtl: 3 } },
+  { text: 'regression 왜 아직…', effect: 'none', tired: true, w: { mild: 0.3, spicy: 0.5, rtl: 2.5 } },
+  { text: 'setup violation 또…', effect: 'none', tired: true, w: { mild: 0, spicy: 0.3, rtl: 2 } },
+  { text: '출근하자마자 퇴근하고 싶다', effect: 'none', before: 11 * 60, w: { mild: 3, spicy: 3, rtl: 2 } },
+  { text: '커피부터 마시고…', effect: 'coffee', before: 11 * 60, w: { mild: 2, spicy: 2, rtl: 2 } },
+  { text: '벌써 피곤해', effect: 'none', tired: true, w: { mild: 2, spicy: 2, rtl: 2 } },
+  { text: '점심 뭐 먹지', effect: 'none', before: 13 * 60, w: { mild: 2, spicy: 2, rtl: 1.5 } },
+];
+
+// ── 돌발 상황 ─────────────────────────────────────────────
+export type OfficeId = 'meeting' | 'food' | 'rain' | 'server' | 'dinner' | 'blackout';
+export interface OfficeDef {
+  id: OfficeId;
+  title: string;
+  desc: string;
+  /** earliest game minute it can happen */
+  from: number;
+  /** minimum people remaining for it to be eligible */
+  minLeft: number;
+  w: W;
+}
+export const OFFICE: OfficeDef[] = [
+  { id: 'meeting', title: '회의 연장', desc: '남은 전원 퇴근 지연', from: 15 * 60, minLeft: 2, w: { mild: 3, spicy: 3, rtl: 3 } },
+  { id: 'food', title: '야식 도착', desc: '무작위 2명 잔류', from: 19 * 60, minLeft: 3, w: { mild: 2, spicy: 2, rtl: 2 } },
+  { id: 'rain', title: '비가 온다', desc: '모두의 퇴근 속도 절반', from: 14 * 60, minLeft: 2, w: { mild: 2, spicy: 2, rtl: 2 } },
+  { id: 'server', title: '서버 점검 공지', desc: '무작위 3명 즉시 퇴근', from: 18 * 60, minLeft: 5, w: { mild: 1.5, spicy: 1.5, rtl: 2 } },
+  { id: 'dinner', title: '팀 회식 공지', desc: '1명만 남기고 전원 퇴근', from: 19 * 60, minLeft: 3, w: { mild: 0.2, spicy: 0.5, rtl: 0.3 } },
+  { id: 'blackout', title: '정전!', desc: '불이 다시 켜지자 2명이 사라졌다', from: 18 * 60 + 30, minLeft: 4, w: { mild: 0.4, spicy: 1, rtl: 0.7 } },
+];
+
+// ── 퇴근 메모 ─────────────────────────────────────────────
+export const MEMO_GENERIC = ['퇴근했습니다', '내일 봬요', '육퇴 아니고 퇴근', '먼저 갑니다', '수고하셨습니다'];

@@ -1,0 +1,559 @@
+import { toBlob } from 'html-to-image';
+import { Game, LOG_TAG, decisiveMoment, type GameEvent, type LogTag } from '../game/engine';
+import { FLAVORS, THINKS, type Flavor } from '../game/events';
+import { parseSeed, randomSeed, seedToString } from '../game/rng';
+import { START, caption, fmt, phaseAt } from '../game/time';
+import { lookFor, playIcon, speakerIcon } from '../render/pixel';
+import { sound } from '../audio';
+import { loadSettings, saveSettings, SAMPLE_NAMES, type Settings } from '../storage';
+import { Scene, type DeskModel } from './scene';
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const MAX_PEOPLE = 30;
+const MAX_NAME = 8;
+
+const TAG_STYLE: Record<LogTag, [string, string]> = {
+  think: ['혼잣말', '#ffffff'],
+  try: ['시도', '#5cc46b'],
+  leave: ['퇴근', '#5cc46b'],
+  catch: ['붙잡힘', '#e8574a'],
+  event: ['이벤트', '#ffcf3d'],
+};
+
+/** Real milliseconds per game minute at 1x. The quiet daytime runs faster. */
+const minuteMs = (t: number) => (t < 17 * 60 ? 40 : 130);
+
+export class App {
+  private settings: Settings = loadSettings();
+  private scene = new Scene();
+  private panel = document.createElement('div');
+  private game: Game | null = null;
+  private raf = 0;
+  private idleTimer = 0;
+  private paused = false;
+  private ff = false;
+  private acc = 0;
+  private last = 0;
+  private steamUntil: number[] = [];
+  private tiredUntil: number[] = [];
+  private nextSeed: number | null = null;
+
+  constructor(private root: HTMLElement) {
+    this.panel.className = 'panel';
+    root.replaceChildren(this.scene.el, this.panel);
+    sound.enabled = this.settings.sound;
+    const urlSeed = new URLSearchParams(location.search).get('seed');
+    if (urlSeed) this.nextSeed = parseSeed(urlSeed);
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && this.game && !this.game.done && document.activeElement?.tagName !== 'INPUT') {
+        e.preventDefault();
+        this.togglePause();
+      }
+    });
+    this.showStart();
+  }
+
+  private save() {
+    saveSettings(this.settings);
+  }
+
+  // ════════════════════════════════════════════════════════
+  // 시작 화면
+  // ════════════════════════════════════════════════════════
+  private showStart() {
+    this.stopLoop();
+    this.game = null;
+    sound.bgmStop();
+    this.scene.reset();
+    this.scene.speed = 1;
+    this.scene.setPhase('morning', true);
+    this.scene.setClock('08:59', '#5cf08a', caption(START - 1));
+    this.scene.setExtra('plant');
+    this.renderStartDesks();
+    this.renderStartPanel();
+    this.startIdleChatter();
+  }
+
+  private renderStartDesks() {
+    this.scene.setDesks(this.settings.names.map((name, i) => ({ name, ...lookFor(i), state: 'work' })));
+  }
+
+  private startIdleChatter() {
+    clearTimeout(this.idleTimer);
+    const lines = THINKS.filter((d) => d.before != null || d.text === '벌써 피곤해' || d.text === '아 집에 가고 싶다');
+    const tick = () => {
+      const n = this.settings.names.length;
+      if (n && !this.game) {
+        const i = Math.floor(Math.random() * n);
+        const d = lines[Math.floor(Math.random() * lines.length)];
+        this.scene.updateDesk(i, { tired: !!d.tired });
+        this.scene.bubble(i, d.text, 'think', 3000);
+        window.setTimeout(() => !this.game && this.scene.updateDesk(i, { tired: false }), 3000);
+      }
+      this.idleTimer = window.setTimeout(tick, 1200 + Math.random() * 1600);
+    };
+    this.idleTimer = window.setTimeout(tick, 600);
+  }
+
+  private renderStartPanel() {
+    const s = this.settings;
+    const n = s.names.length;
+    const flavorCls: Record<Flavor, string> = { mild: 'on-green', spicy: 'on-red', rtl: 'on-violet' };
+    this.panel.innerHTML = `
+      <button class="icon-btn" data-act="sound" title="소리 ${s.sound ? '끄기' : '켜기'}" aria-label="소리 ${s.sound ? '끄기' : '켜기'}">${speakerIcon(s.sound)}</button>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <div class="title-kicker">LAST ONE OUT</div>
+        <div class="title">퇴근 서바이벌</div>
+        <div class="label">오늘 사무실 불을 끄고 나갈 사람은?</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;min-height:0">
+        <div style="display:flex;justify-content:space-between;align-items:baseline">
+          <div class="label">참가자 ${n}명</div>
+          <div style="display:flex;gap:12px">
+            ${n === 0 ? `<button class="linkbtn" data-act="sample">예시 이름 넣기</button>` : `<button class="linkbtn" data-act="shuffle">자리 섞기</button><button class="linkbtn" data-act="clear">모두 지우기</button>`}
+          </div>
+        </div>
+        <div class="chips">${s.names
+          .map(
+            (name, i) =>
+              `<div class="chip"><span class="sw" style="background:${lookFor(i).shirt}"></span><span class="nm" title="${esc(name)}">${esc(name)}</span><button class="x" data-del="${i}" aria-label="${esc(name)} 빼기">×</button></div>`,
+          )
+          .join('')}</div>
+        <form class="add-row" data-act="add">
+          <input name="n" autocomplete="off" placeholder="${n >= MAX_PEOPLE ? `최대 ${MAX_PEOPLE}명이에요` : '이름 추가 (쉼표로 여러 명)'}" ${n >= MAX_PEOPLE ? 'disabled' : ''} maxlength="200">
+          <button type="submit" ${n >= MAX_PEOPLE ? 'disabled' : ''}>+</button>
+        </form>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="label">이벤트 맛</div>
+        <div class="seg">${FLAVORS.map((f) => `<button data-flavor="${f.id}" class="${s.flavor === f.id ? flavorCls[f.id] : ''}">${f.label}</button>`).join('')}</div>
+        <div class="label" style="margin-top:4px">게임 속도</div>
+        <div class="seg">${([1, 2, 4] as const).map((v) => `<button class="ps ${s.speed === v ? 'on-gold' : ''}" data-speed="${v}">${v}x</button>`).join('')}</div>
+      </div>
+      <button class="start-btn" data-act="start" ${n < 2 ? 'disabled' : ''}>${playIcon()}업무 시작</button>
+      <div class="hint" style="text-align:center;margin-top:-10px">${n < 2 ? '참가자를 2명 이상 넣어주세요' : '시작하면 09:00부터 사무실 시계가 흘러가요'}</div>`;
+
+    const form = this.panel.querySelector('form')!;
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = form.querySelector('input')!;
+      this.addNames(input.value);
+      const again = this.panel.querySelector<HTMLInputElement>('form input');
+      again?.focus();
+    });
+    this.panel.querySelectorAll<HTMLButtonElement>('[data-del]').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.settings.names.splice(Number(b.dataset.del), 1);
+        this.afterNamesChanged();
+      }),
+    );
+    this.panel.querySelectorAll<HTMLButtonElement>('[data-flavor]').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.settings.flavor = b.dataset.flavor as Flavor;
+        this.save();
+        this.renderStartPanel();
+      }),
+    );
+    this.panel.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.settings.speed = Number(b.dataset.speed) as 1 | 2 | 4;
+        this.save();
+        this.renderStartPanel();
+      }),
+    );
+    this.on('[data-act="sound"]', () => {
+      this.settings.sound = !this.settings.sound;
+      sound.enabled = this.settings.sound;
+      if (this.settings.sound) {
+        sound.unlock();
+        sound.blip();
+      }
+      this.save();
+      this.renderStartPanel();
+    });
+    this.on('[data-act="clear"]', () => {
+      this.settings.names = [];
+      this.afterNamesChanged();
+    });
+    this.on('[data-act="sample"]', () => {
+      this.settings.names = SAMPLE_NAMES.slice();
+      this.afterNamesChanged();
+    });
+    this.on('[data-act="shuffle"]', () => {
+      const a = this.settings.names;
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      this.afterNamesChanged();
+    });
+    this.on('[data-act="start"]', () => this.startGame());
+  }
+
+  private on(sel: string, fn: () => void) {
+    this.panel.querySelector(sel)?.addEventListener('click', fn);
+  }
+
+  private addNames(raw: string) {
+    const parts = raw
+      .split(/[,\n\t，、]/)
+      .map((x) => x.trim().slice(0, MAX_NAME))
+      .filter(Boolean);
+    for (const p of parts) {
+      if (this.settings.names.length >= MAX_PEOPLE) break;
+      if (!this.settings.names.includes(p)) this.settings.names.push(p);
+    }
+    this.afterNamesChanged();
+  }
+
+  private afterNamesChanged() {
+    this.save();
+    this.renderStartDesks();
+    this.renderStartPanel();
+  }
+
+  // ════════════════════════════════════════════════════════
+  // 진행 화면
+  // ════════════════════════════════════════════════════════
+  private startGame() {
+    if (this.settings.names.length < 2) return;
+    sound.unlock();
+    clearTimeout(this.idleTimer);
+    const seed = this.nextSeed ?? randomSeed();
+    this.nextSeed = null;
+    this.game = new Game(this.settings.names, this.settings.flavor, seed);
+    const n = this.settings.names.length;
+    this.steamUntil = new Array(n).fill(14 * 60);
+    this.tiredUntil = new Array(n).fill(0);
+    this.paused = false;
+    this.ff = false;
+    this.scene.reset();
+    this.scene.setExtra('none');
+    this.scene.setDesks(this.settings.names.map((name, i) => ({ name, ...lookFor(i), state: 'work' })));
+    this.renderPlayPanel();
+    this.applyClock();
+    this.scene.banner('업무 시작!', '마지막까지 남는 사람이 오늘의 막퇴자', 1600);
+    sound.door();
+    sound.bgmStart();
+    this.updateSpeed();
+    this.last = performance.now();
+    this.acc = 0;
+    this.raf = requestAnimationFrame(this.loop);
+  }
+
+  private get speedMul() {
+    return this.settings.speed * (this.ff ? 4 : 1);
+  }
+  private updateSpeed() {
+    this.scene.speed = this.speedMul;
+    const sp = this.panel.querySelector('.speed');
+    if (sp) sp.textContent = `${this.speedMul}x`;
+  }
+
+  private loop = (now: number) => {
+    const g = this.game;
+    if (!g) return;
+    const dt = Math.min(250, now - this.last);
+    this.last = now;
+    if (!this.paused) {
+      this.acc += dt * this.speedMul;
+      let guard = 0;
+      while (!g.done && this.acc >= minuteMs(g.t) && guard++ < 200) {
+        this.acc -= minuteMs(g.t);
+        const events = g.step();
+        this.handle(events);
+        this.minuteTick();
+      }
+    }
+    if (!g.done) this.raf = requestAnimationFrame(this.loop);
+  };
+
+  private stopLoop() {
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+  }
+
+  private applyClock() {
+    const g = this.game!;
+    const color = g.t < 18 * 60 ? '#5cf08a' : g.t < 22 * 60 ? '#ffcf3d' : '#ff8a7a';
+    this.scene.setClock(fmt(g.t), color, caption(g.t));
+    this.scene.setPhase(phaseAt(g.t));
+  }
+
+  /** visual bookkeeping that depends on the clock, not on events */
+  private minuteTick() {
+    const g = this.game!;
+    this.applyClock();
+    g.people.forEach((p, i) => {
+      if (p.state === 'gone') return;
+      this.scene.updateDesk(i, {
+        steam: g.t < this.steamUntil[i],
+        tired: g.t < this.tiredUntil[i] || g.t >= 21 * 60,
+        standing: p.state === 'packing',
+      });
+    });
+  }
+
+  private handle(events: GameEvent[]) {
+    const g = this.game!;
+    const look = (i: number) => lookFor(i);
+    for (const e of events) {
+      if (e.type !== 'end') this.log(e);
+      switch (e.type) {
+        case 'think':
+          if (e.tired) this.tiredUntil[e.who] = e.t + 25;
+          if (e.coffee) this.steamUntil[e.who] = e.t + 90;
+          this.scene.bubble(e.who, e.text, 'think');
+          break;
+        case 'attempt':
+          this.scene.bubble(e.who, e.text, 'go');
+          if (e.mode !== 'laptop') sound.blip();
+          break;
+        case 'dodge':
+          this.scene.bubble(e.who, e.text, 'go', 1800);
+          break;
+        case 'catch':
+          this.scene.updateDesk(e.who, { standing: false });
+          if (e.by != null) {
+            this.scene.bubble(e.by, '잠깐만요!', 'talk');
+            this.scene.bubble(e.who, '네...?', 'stop');
+          } else {
+            this.scene.bubble(e.who, e.kind === 'hold' ? '이것만 보고 가...' : e.text, 'stop');
+          }
+          sound.boing();
+          break;
+        case 'leave': {
+          this.scene.updateDesk(e.who, { state: 'gone', standing: false, memo: { text: e.memo, time: fmt(e.t) } });
+          if (!e.quiet) this.scene.walkOut(e.who, look(e.who), e.say, () => sound.door());
+          break;
+        }
+        case 'office':
+          if (e.id === 'blackout') {
+            this.scene.blackout(1000);
+            sound.tick();
+            window.setTimeout(() => this.scene.banner('정전!', '불이 다시 켜졌다… 누가 사라졌지?', 2200, true), 1000);
+          } else {
+            const sub = e.log.split(' — ')[1] ?? '';
+            this.scene.banner(e.title, sub, 2600);
+            sound.alert();
+          }
+          if (e.id === 'food' || e.id === 'meeting') {
+            for (const i of e.affected.slice(0, 6)) if (g.people[i].state !== 'gone') this.scene.bubble(i, e.id === 'food' ? '야식이다!' : '회의라니…', e.id === 'food' ? 'talk' : 'stop', 2200);
+          }
+          break;
+        case 'finale':
+          this.scene.setFinale(true);
+          this.scene.banner('결승전', e.log.replace('결승전! ', ''), 2600, true);
+          sound.setTempo(true);
+          break;
+        case 'end':
+          this.updateStats();
+          this.endSequence();
+          return;
+      }
+    }
+    this.updateStats();
+  }
+
+  private renderPlayPanel() {
+    const chip = (t: string, bg: string, fg: string) => `<span style="background:${bg};color:${fg}">${t}</span>`;
+    const flavor = FLAVORS.find((f) => f.id === this.settings.flavor)!.label;
+    this.panel.innerHTML = `
+      <div style="display:flex;align-items:baseline;justify-content:space-between">
+        <div style="font-size:36px">사무실 현황</div>
+        <div style="display:flex;gap:14px;align-items:baseline"><span class="label" style="font-size:17px">${flavor}</span><span class="ps speed" style="font-size:12px;color:#ffcf3d">${this.speedMul}x</span></div>
+      </div>
+      <div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+        <div class="stat"><div class="l">남은 사람</div><div class="v" data-s="left" style="color:#ffb3a8">0</div></div>
+        <div class="stat"><div class="l">퇴근</div><div class="v" data-s="gone" style="color:#a8f0b4">0</div></div>
+        <div class="stat"><div class="l">붙잡힘</div><div class="v" data-s="caught" style="color:#ffcf3d">0</div></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <div class="label">말풍선 종류</div>
+        <div class="legend">${chip('혼잣말', '#fff', '#1d1b2e') + chip('퇴근 시도', '#5cc46b', '#0f2a15') + chip('붙잡힘', '#e8574a', '#fff') + chip('부르는 사람', '#ffcf3d', '#1d1b2e')}</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">
+        <div class="label">이벤트 로그</div>
+        <div class="log"></div>
+      </div>
+      <div class="ctrl">
+        <button data-act="pause">일시정지</button>
+        <button class="ff" data-act="ff">빨리감기</button>
+      </div>`;
+    this.on('[data-act="pause"]', () => this.togglePause());
+    this.on('[data-act="ff"]', () => {
+      this.ff = !this.ff;
+      const b = this.panel.querySelector('[data-act="ff"]')!;
+      b.classList.toggle('on', this.ff);
+      b.textContent = this.ff ? '보통 속도' : '빨리감기';
+      this.updateSpeed();
+    });
+    this.updateStats();
+  }
+
+  private togglePause() {
+    this.paused = !this.paused;
+    const b = this.panel.querySelector('[data-act="pause"]');
+    if (b) b.textContent = this.paused ? '계속하기' : '일시정지';
+    if (this.paused) {
+      sound.bgmStop();
+      this.scene.banner('일시정지', '스페이스바로 계속', 60_000);
+    } else {
+      sound.bgmStart();
+      if (this.game && this.game.remaining.length <= 2) sound.setTempo(true);
+      this.scene.banner('계속!', '', 600);
+    }
+  }
+
+  private updateStats() {
+    const g = this.game;
+    if (!g) return;
+    const set = (k: string, v: number) => {
+      const el = this.panel.querySelector(`[data-s="${k}"]`);
+      if (el) el.textContent = String(v);
+    };
+    set('left', g.remaining.length);
+    set('gone', g.goneCount);
+    set('caught', g.totalCaught);
+  }
+
+  private log(e: Exclude<GameEvent, { type: 'end' }>) {
+    const box = this.panel.querySelector('.log');
+    if (!box) return;
+    const [label, color] = TAG_STYLE[LOG_TAG[e.type]];
+    const row = document.createElement('div');
+    row.className = 'e';
+    row.innerHTML = `<span class="tm">${fmt(e.t)}</span><span class="tg" style="background:${color}">${label}</span><span>${esc(e.log)}</span>`;
+    box.prepend(row);
+    while (box.children.length > 40) box.lastElementChild!.remove();
+  }
+
+  // ════════════════════════════════════════════════════════
+  // 결과 화면
+  // ════════════════════════════════════════════════════════
+  private endSequence() {
+    const g = this.game!;
+    const w = g.winner!;
+    this.stopLoop();
+    sound.bgmStop();
+    this.scene.setFinale(false);
+    this.scene.bubble(w, '…나만 남았네?', 'think', 1800);
+    const ctrl = this.panel.querySelector('.ctrl');
+    if (ctrl) ctrl.innerHTML = `<div class="label" style="flex:1;text-align:center;padding:12px 0">퇴근 정산 중…</div>`;
+    window.setTimeout(() => {
+      // lights out: tick, dim, then reveal
+      sound.tick();
+      this.scene.lightsOff(true);
+      window.setTimeout(() => {
+        this.scene.lightsOff(false);
+        this.showResult();
+        sound.fanfare();
+      }, 650);
+    }, 2000);
+  }
+
+  private showResult() {
+    const g = this.game!;
+    const w = g.winner!;
+    const winner = g.people[w];
+    this.scene.reset();
+    this.scene.setPhase('late');
+    this.scene.setClock(fmt(g.endTime!), '#e8574a', '경비 아저씨 순찰 중 · 심야');
+    g.people.forEach((p, i) => {
+      const patch: Partial<DeskModel> =
+        i === w ? { state: 'win', dim: false, standing: false } : { state: 'gone', dim: true, standing: false, memo: { text: '퇴근', time: fmt(p.goneAt!) } };
+      this.scene.updateDesk(i, patch);
+    });
+    this.scene.bubble(w, '이것만… 이것만 끝내면…', 'think', 0);
+
+    const rank = g.ranking;
+    const n = rank.length;
+    const rows: { label: string; time: string; me: boolean }[] = [];
+    const row = (idx: number) => ({ label: `${idx + 1}등  ${rank[idx].name}`, time: idx === n - 1 ? fmt(g.endTime!) : fmt(rank[idx].goneAt!), me: idx === n - 1 });
+    if (n <= 6) for (let i = 0; i < n; i++) rows.push(row(i));
+    else {
+      for (let i = 0; i < 3; i++) rows.push(row(i));
+      rows.push({ label: '…', time: '', me: false });
+      rows.push(row(n - 2), row(n - 1));
+    }
+    const flavor = FLAVORS.find((f) => f.id === g.flavor)!.label;
+    const nameSize = winner.name.length <= 3 ? 72 : winner.name.length <= 5 ? 56 : 40;
+    this.panel.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="ps" style="font-size:12px;color:#ff8a7a">GAME OVER</div>
+        <div style="font-size:26px;color:#b9b2d6">오늘의 막퇴자는</div>
+        <div class="winner-card" style="font-size:${nameSize}px">${esc(winner.name)}</div>
+        <div style="font-size:22px;margin-top:8px">${fmt(g.endTime!)}, 마지막으로 불을 끄고 퇴근</div>
+      </div>
+      <div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+        <div class="stat"><div class="l">퇴근 시도</div><div class="v" style="color:#f6f1e4">${winner.attempts}회</div></div>
+        <div class="stat"><div class="l">붙잡힌 횟수</div><div class="v" style="color:#ff8a7a">${winner.caught}회</div></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <div class="label">결정적 순간</div>
+        <div class="moment">${esc(decisiveMoment(g))}</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <div class="label">퇴근 순위</div>
+        ${rows.map((x) => `<div class="rank-row ${x.me ? 'me' : ''}"><span>${esc(x.label)}</span><span class="tm">${x.time}</span></div>`).join('')}
+      </div>
+      <div class="result-btns">
+        <button class="again" data-act="again">한 판 더</button>
+        <button data-act="capture">결과 캡처</button>
+      </div>
+      <div class="seed" title="같은 참가자 순서와 이벤트 맛으로 ?seed=${seedToString(g.seed)} 를 붙여 열면 같은 결과가 재현돼요"><span class="ps">SEED ${seedToString(g.seed)}</span> · ${flavor} · ${n}명</div>`;
+    this.on('[data-act="again"]', () => this.showStart());
+    this.on('[data-act="capture"]', () => void this.capture());
+  }
+
+  private async capture() {
+    const btn = this.panel.querySelector<HTMLButtonElement>('[data-act="capture"]');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '캡처 중…';
+    }
+    try {
+      const blob = await toBlob(this.root, {
+        width: 1440,
+        height: 1024,
+        pixelRatio: 1,
+        style: { transform: 'none', position: 'static', left: '0px', top: '0px', margin: '0' },
+        filter: (node) => !(node instanceof HTMLElement && (node.classList.contains('result-btns') || node.classList.contains('toast'))),
+      });
+      if (!blob) throw new Error('empty capture');
+      let copied = false;
+      try {
+        if (navigator.clipboard && 'ClipboardItem' in window) {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          copied = true;
+        }
+      } catch {
+        /* clipboard not permitted — fall through to download */
+      }
+      const a = document.createElement('a');
+      const d = new Date();
+      const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+      a.download = `chulgeun-survival-${stamp}.png`;
+      a.href = URL.createObjectURL(blob);
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      this.toast(copied ? '클립보드에 복사하고 이미지도 저장했어요' : '이미지를 저장했어요');
+    } catch (err) {
+      console.error(err);
+      this.toast('캡처에 실패했어요. 화면 캡처를 이용해 주세요');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '결과 캡처';
+      }
+    }
+  }
+
+  private toast(msg: string) {
+    const t = document.createElement('div');
+    t.className = 'toast';
+    t.textContent = msg;
+    this.root.appendChild(t);
+    setTimeout(() => t.remove(), 2600);
+  }
+}
