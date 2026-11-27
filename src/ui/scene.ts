@@ -1,4 +1,4 @@
-import { win, deskSvg, door, walker, plant, SCENE, type DeskLook, type Look } from '../render/pixel';
+import { win, deskSvg, door, walker, plant, corkBoard, SCENE, type Carry, type DeskLook, type Look } from '../render/pixel';
 import type { Phase } from '../game/time';
 
 export type BubbleKind = 'think' | 'go' | 'stop' | 'talk';
@@ -50,7 +50,8 @@ export class Scene {
     this.el.className = 'scene';
     this.el.innerHTML = `
       <div class="wall">
-        <div class="wall-top"></div>
+        <div class="wall-top"><div class="lamp"></div><div class="lamp"></div><div class="lamp"></div></div>
+        <div class="wainscot"></div>
         <div class="window"></div>
         <div class="clock-wrap"><div class="clock">08:59</div><div class="caption"></div></div>
         <div class="wall-right"><div class="extra"></div><div class="exit-wrap"><div class="exit">EXIT</div><div class="door"></div></div></div>
@@ -110,8 +111,13 @@ export class Scene {
     this.captionEl.textContent = caption;
   }
 
-  setExtra(kind: 'plant' | 'none') {
-    this.extraEl.innerHTML = kind === 'plant' ? plant() : '';
+  setExtra(kind: 'plant' | 'board' | 'none') {
+    this.extraEl.innerHTML = kind === 'plant' ? plant() : kind === 'board' ? `<div style="margin-bottom:60px">${corkBoard()}</div>` : '';
+  }
+
+  /** ceiling fluorescent lights */
+  setLights(on: boolean) {
+    this.el.classList.toggle('lights-out', !on);
   }
 
   private renderDoor() {
@@ -165,10 +171,10 @@ export class Scene {
     const m = this.models[i];
     const el = this.deskEls[i];
     const prevMemo = el.querySelector('.memo')?.textContent;
-    el.className = `desk ${m.state === 'gone' ? 'gone' : m.state === 'win' ? 'win' : ''} ${m.dim ? 'dim' : ''} ${m.standing ? 'standing' : ''}`;
+    el.className = `desk ${m.state === 'work' ? '' : m.state} ${m.dim ? 'dim' : ''} ${m.standing ? 'standing' : ''}`;
     if (this.phase === 'late' && m.state === 'work') el.classList.add('night-dim');
     const bubble = el.querySelector('.bubble');
-    const memoHtml = m.state === 'gone' && m.memo ? `<div class="memo"><span class="m1">${esc(m.memo.text)}</span><span class="m2">${esc(m.memo.time)}</span></div>` : '';
+    const memoHtml = (m.state === 'gone' || m.state === 'away') && m.memo ? `<div class="memo"><span class="m1">${esc(m.memo.text)}</span><span class="m2">${esc(m.memo.time)}</span></div>` : '';
     el.innerHTML = `<div class="glow"></div><div class="art">${deskSvg(m)}${memoHtml}</div><div class="tag">${esc(m.name)}</div>`;
     // don't replay the memo pop animation on unrelated re-renders
     const memo = el.querySelector<HTMLElement>('.memo');
@@ -208,51 +214,75 @@ export class Scene {
     this.deskEls.forEach((el) => el.querySelector('.bubble')?.remove());
   }
 
-  // ── walking to the door ─────────────────────────────────
-  walkOut(i: number, look: Look, say: string, onDoor?: () => void) {
+  // ── walking between a desk and the door ────────────────
+  private deskPoint(i: number): [number, number] | null {
     const deskEl = this.deskEls[i];
-    if (!deskEl) return;
+    if (!deskEl) return null;
     const sceneBox = this.el.getBoundingClientRect();
     const scale = sceneBox.width / 1040 || 1;
     const d = deskEl.getBoundingClientRect();
-    const x0 = (d.left - sceneBox.left) / scale + (d.width / scale) / 2 - 28;
-    const y0 = (d.top - sceneBox.top) / scale + 10;
-    const doorBox = this.doorEl.getBoundingClientRect();
-    const x1 = (doorBox.left - sceneBox.left) / scale + 24;
-    const y1 = (doorBox.bottom - sceneBox.top) / scale - 96 - 30;
+    return [(d.left - sceneBox.left) / scale + d.width / scale / 2 - 28, (d.top - sceneBox.top) / scale - 20];
+  }
+  private doorPoint(): [number, number] {
+    const sceneBox = this.el.getBoundingClientRect();
+    const scale = sceneBox.width / 1040 || 1;
+    const b = this.doorEl.getBoundingClientRect();
+    return [(b.left - sceneBox.left) / scale + 24, (b.bottom - sceneBox.top) / scale - 126];
+  }
 
+  private walk(from: [number, number], to: [number, number], look: Look, say: string, carry: Carry, onEnd: (w: HTMLDivElement, stop: () => void) => void) {
     const w = document.createElement('div');
     w.className = 'walker';
-    w.innerHTML = `<div class="say">${esc(say)}</div><div class="spr">${walker(look, 0)}</div>`;
-    w.style.transform = `translate(${x0}px, ${y0 - 30}px)`;
+    w.innerHTML = `${say ? `<div class="say">${esc(say)}</div>` : ''}<div class="spr">${walker(look, 0, carry)}</div>`;
+    w.style.transform = `translate(${from[0]}px, ${from[1]}px)`;
     this.walkersEl.appendChild(w);
     const spr = w.querySelector('.spr')!;
     let f: 0 | 1 = 0;
     const anim = window.setInterval(() => {
       f = f ? 0 : 1;
-      spr.innerHTML = walker(look, f);
+      spr.innerHTML = walker(look, f, carry);
     }, 140);
-    const dist = Math.hypot(x1 - x0, y1 - y0);
+    const dist = Math.hypot(to[0] - from[0], to[1] - from[1]);
     const dur = Math.max(450, Math.min(1800, (dist * 2.2) / this.speed));
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         w.style.transitionDuration = `${dur}ms`;
-        w.style.transform = `translate(${x1}px, ${y1}px)`;
+        w.style.transform = `translate(${to[0]}px, ${to[1]}px)`;
       }),
     );
+    window.setTimeout(() => onEnd(w, () => { clearInterval(anim); w.remove(); }), dur);
+  }
+
+  private pulseDoor(ms: number) {
+    this.doorOpen++;
+    this.renderDoor();
     window.setTimeout(() => {
-      this.doorOpen++;
+      this.doorOpen = Math.max(0, this.doorOpen - 1);
       this.renderDoor();
+    }, ms);
+  }
+
+  walkOut(i: number, look: Look, say: string, onDoor?: () => void, carry: Carry = 'bag') {
+    const from = this.deskPoint(i);
+    if (!from) return;
+    this.walk(from, this.doorPoint(), look, say, carry, (w, stop) => {
+      const ms = Math.max(350, 700 / this.speed);
+      this.pulseDoor(ms);
       onDoor?.();
       w.style.transitionDuration = '250ms';
       w.style.opacity = '0';
-      window.setTimeout(() => {
-        clearInterval(anim);
-        w.remove();
-        this.doorOpen = Math.max(0, this.doorOpen - 1);
-        this.renderDoor();
-      }, Math.max(350, 700 / this.speed));
-    }, dur);
+      window.setTimeout(stop, ms);
+    });
+  }
+
+  walkIn(i: number, look: Look, say: string, onArrive?: () => void, carry: Carry = 'coffee') {
+    const to = this.deskPoint(i);
+    if (!to) return;
+    this.pulseDoor(Math.max(350, 600 / this.speed));
+    this.walk(this.doorPoint(), to, look, say, carry, (_w, stop) => {
+      stop();
+      onArrive?.();
+    });
   }
 
   // ── overlays ────────────────────────────────────────────

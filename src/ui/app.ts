@@ -1,10 +1,10 @@
 import { toBlob } from 'html-to-image';
 import { Game, LOG_TAG, decisiveMoment, type GameEvent, type LogTag } from '../game/engine';
-import { FLAVORS, THINKS, type Flavor } from '../game/events';
+import { FLAVORS, THINKS, LUNCH_START, LUNCH_END, type Flavor } from '../game/events';
 import { parseSeed, randomSeed, seedToString } from '../game/rng';
 import { START, caption, fmt, phaseAt } from '../game/time';
 import { lookFor, playIcon, speakerIcon } from '../render/pixel';
-import { sound } from '../audio';
+import { sound, type MusicLevel } from '../audio';
 import { loadSettings, saveSettings, SAMPLE_NAMES, type Settings } from '../storage';
 import { Scene, type DeskModel } from './scene';
 
@@ -20,8 +20,9 @@ const TAG_STYLE: Record<LogTag, [string, string]> = {
   event: ['이벤트', '#ffcf3d'],
 };
 
-/** Real milliseconds per game minute at 1x. The quiet daytime runs faster. */
-const minuteMs = (t: number) => (t < 17 * 60 ? 40 : 130);
+/** Real milliseconds per game minute at 1x. The quiet daytime runs faster; lunch slows down a bit. */
+const minuteMs = (t: number) => (t >= LUNCH_START - 2 && t < LUNCH_END + 20 ? 70 : t < 17 * 60 ? 40 : 130);
+const LUNCH_SAY = ['밥 먹으러~', '점심 뭐 먹지?', '오늘은 국밥', '배고파…', '편의점 갑니다'];
 
 export class App {
   private settings: Settings = loadSettings();
@@ -33,6 +34,8 @@ export class App {
   private paused = false;
   private ff = false;
   private acc = 0;
+  /** cut-scene: the game clock waits until this performance.now() */
+  private holdUntil = 0;
   private last = 0;
   private steamUntil: number[] = [];
   private tiredUntil: number[] = [];
@@ -69,6 +72,7 @@ export class App {
     this.scene.setPhase('morning', true);
     this.scene.setClock('08:59', '#5cf08a', caption(START - 1));
     this.scene.setExtra('plant');
+    this.scene.setLights(true);
     this.renderStartDesks();
     this.renderStartPanel();
     this.startIdleChatter();
@@ -227,13 +231,16 @@ export class App {
     this.tiredUntil = new Array(n).fill(0);
     this.paused = false;
     this.ff = false;
+    this.holdUntil = 0;
     this.scene.reset();
-    this.scene.setExtra('none');
+    this.scene.setExtra('board');
+    this.scene.setLights(true);
     this.scene.setDesks(this.settings.names.map((name, i) => ({ name, ...lookFor(i), state: 'work' })));
     this.renderPlayPanel();
     this.applyClock();
     this.scene.banner('업무 시작!', '마지막까지 남는 사람이 오늘의 막퇴자', 1600);
     sound.door();
+    sound.setLevel(0);
     sound.bgmStart();
     this.updateSpeed();
     this.last = performance.now();
@@ -255,7 +262,7 @@ export class App {
     if (!g) return;
     const dt = Math.min(250, now - this.last);
     this.last = now;
-    if (!this.paused) {
+    if (!this.paused && now >= this.holdUntil) {
       this.acc += dt * this.speedMul;
       let guard = 0;
       while (!g.done && this.acc >= minuteMs(g.t) && guard++ < 200) {
@@ -284,6 +291,7 @@ export class App {
   private minuteTick() {
     const g = this.game!;
     this.applyClock();
+    sound.setLevel(this.musicLevel());
     g.people.forEach((p, i) => {
       if (p.state === 'gone') return;
       this.scene.updateDesk(i, {
@@ -294,11 +302,23 @@ export class App {
     });
   }
 
+  private musicLevel(): MusicLevel {
+    const g = this.game!;
+    const t = g.t;
+    const left = g.remaining.length;
+    if (t >= 18 * 60 && left <= 2) return 5;
+    if (t >= 18 * 60 && left <= 3) return 4;
+    if (t >= 18 * 60) return 3;
+    if (t >= 17 * 60) return 2;
+    if (t >= LUNCH_START && t < LUNCH_END) return 1;
+    return 0;
+  }
+
   private handle(events: GameEvent[]) {
     const g = this.game!;
     const look = (i: number) => lookFor(i);
     for (const e of events) {
-      if (e.type !== 'end') this.log(e);
+      if (e.type !== 'end' && e.log) this.log(e);
       switch (e.type) {
         case 'think':
           if (e.tired) this.tiredUntil[e.who] = e.t + 25;
@@ -341,10 +361,44 @@ export class App {
             for (const i of e.affected.slice(0, 6)) if (g.people[i].state !== 'gone') this.scene.bubble(i, e.id === 'food' ? '야식이다!' : '회의라니…', e.id === 'food' ? 'talk' : 'stop', 2200);
           }
           break;
+        case 'lunchOut': {
+          this.scene.banner('점심시간!', '전원 식사하러 출발 · 13:00 복귀', 2200);
+          sound.chime();
+          const gap = 70;
+          // hold the clock while the whole office files out
+          this.holdUntil = performance.now() + e.who.length * gap + Math.min(1800, 1800 / this.speedMul) + 300;
+          this.acc = 0;
+          e.who.forEach((i, k) => {
+            window.setTimeout(() => {
+              if (g.people[i].state !== 'lunch') return;
+              this.scene.updateDesk(i, { state: 'away', standing: false, memo: { text: '점심 식사 중', time: '~13:00' } });
+              this.scene.walkOut(i, look(i), k % 4 === 0 ? LUNCH_SAY[k % LUNCH_SAY.length] : '', undefined, 'none');
+            }, k * gap);
+          });
+          break;
+        }
+        case 'lunchBack':
+          this.scene.walkIn(e.who, look(e.who), e.say, () => {
+            if (this.game !== g || g.people[e.who].state === 'gone') return;
+            this.scene.updateDesk(e.who, { state: 'work', memo: null });
+            this.steamUntil[e.who] = g.t + 60;
+            if (e.late) this.scene.bubble(e.who, e.say, 'think');
+          });
+          break;
+        case 'lunchEnd':
+          // let the returning crowd reach their desks before the clock moves on
+          this.holdUntil = performance.now() + Math.min(1800, 1800 / this.speedMul) + 200;
+          this.acc = 0;
+          this.scene.banner('오후 업무 시작', '…근데 누가 안 보이는데?', 1800);
+          break;
+        case 'escape':
+          this.scene.updateDesk(e.who, { state: 'gone', standing: false, memo: { text: e.memo, time: fmt(e.t) } });
+          this.scene.banner('점심 도망자 발생!', e.log, 2800, true);
+          sound.alert();
+          break;
         case 'finale':
           this.scene.setFinale(true);
           this.scene.banner('결승전', e.log.replace('결승전! ', ''), 2600, true);
-          sound.setTempo(true);
           break;
         case 'end':
           this.updateStats();
@@ -361,7 +415,7 @@ export class App {
     this.panel.innerHTML = `
       <div style="display:flex;align-items:baseline;justify-content:space-between">
         <div style="font-size:36px">사무실 현황</div>
-        <div style="display:flex;gap:14px;align-items:baseline"><span class="label" style="font-size:17px">${flavor}</span><span class="ps speed" style="font-size:12px;color:#ffcf3d">${this.speedMul}x</span></div>
+        <div style="display:flex;gap:14px;align-items:center"><span class="label" style="font-size:17px">${flavor}</span><span class="ps speed" style="font-size:12px;color:#ffcf3d">${this.speedMul}x</span><button class="mini-icon" data-act="sound" aria-label="소리 켜기/끄기">${speakerIcon(this.settings.sound)}</button></div>
       </div>
       <div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr))">
         <div class="stat"><div class="l">남은 사람</div><div class="v" data-s="left" style="color:#ffb3a8">0</div></div>
@@ -381,6 +435,13 @@ export class App {
         <button class="ff" data-act="ff">빨리감기</button>
       </div>`;
     this.on('[data-act="pause"]', () => this.togglePause());
+    this.on('[data-act="sound"]', () => {
+      this.settings.sound = !this.settings.sound;
+      sound.enabled = this.settings.sound;
+      this.save();
+      const b = this.panel.querySelector('[data-act="sound"]');
+      if (b) b.innerHTML = speakerIcon(this.settings.sound);
+    });
     this.on('[data-act="ff"]', () => {
       this.ff = !this.ff;
       const b = this.panel.querySelector('[data-act="ff"]')!;
@@ -400,7 +461,6 @@ export class App {
       this.scene.banner('일시정지', '스페이스바로 계속', 60_000);
     } else {
       sound.bgmStart();
-      if (this.game && this.game.remaining.length <= 2) sound.setTempo(true);
       this.scene.banner('계속!', '', 600);
     }
   }
@@ -457,6 +517,7 @@ export class App {
     const w = g.winner!;
     const winner = g.people[w];
     this.scene.reset();
+    this.scene.setLights(false);
     this.scene.setPhase('late');
     this.scene.setClock(fmt(g.endTime!), '#e8574a', '경비 아저씨 순찰 중 · 심야');
     g.people.forEach((p, i) => {

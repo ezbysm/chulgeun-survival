@@ -68,6 +68,31 @@ describe('Game', () => {
   });
 });
 
+describe('lunch', () => {
+  it('everyone leaves at 12:00 and returns (or escapes) by 13:45', () => {
+    let escapes = 0;
+    for (let seed = 0; seed < 200; seed++) {
+      const g = new Game(names(10), 'spicy', seed);
+      while (g.t < 12 * 60) g.step();
+      expect(g.people.every((p) => p.state === 'lunch')).toBe(true);
+      while (g.t < 13 * 60 + 45 && !g.done) g.step();
+      expect(g.people.some((p) => p.state === 'lunch')).toBe(false);
+      const gone = g.people.filter((p) => p.state === 'gone').length;
+      expect(gone).toBeLessThanOrEqual(2);
+      escapes += gone;
+    }
+    expect(escapes).toBeGreaterThan(0);
+  });
+
+  it('never lets lunch escapes decide the game', () => {
+    for (let seed = 0; seed < 300; seed++) {
+      const g = new Game(names(3), 'spicy', seed);
+      while (g.t < 14 * 60) g.step();
+      expect(g.remaining.length).toBeGreaterThanOrEqual(2);
+    }
+  });
+});
+
 describe('rng', () => {
   it('produces values in [0,1)', () => {
     const r = createRng(42);

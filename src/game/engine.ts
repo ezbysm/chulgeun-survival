@@ -8,6 +8,10 @@ import {
   OFFICE,
   MEMO_GENERIC,
   FLAVOR_TUNING,
+  LUNCH_START,
+  LUNCH_END,
+  LUNCH_ESCAPES,
+  LUNCH_LATE_LINES,
   type AttemptDef,
   type AttemptId,
   type CatchDef,
@@ -21,7 +25,7 @@ import {
  * (plus the same participant list and flavor) always replays the same game.
  */
 
-export type PersonState = 'seated' | 'packing' | 'gone';
+export type PersonState = 'seated' | 'packing' | 'lunch' | 'gone';
 export interface Person {
   id: number;
   name: string;
@@ -42,6 +46,10 @@ export interface Person {
   goneAt: number | null;
   memo: string | null;
   lastCatch: { t: number; kind: CatchDef['id']; by: number | null } | null;
+  /** lunch: minute they come back (null = escaped) */
+  lunchBack: number | null;
+  /** lunch escapee: minute their escape is noticed */
+  escapeAt: number | null;
 }
 
 export type LogTag = 'think' | 'try' | 'leave' | 'catch' | 'event';
@@ -53,6 +61,10 @@ export type GameEvent =
   | { type: 'catch'; t: number; who: number; text: string; by: number | null; kind: CatchDef['id']; log: string }
   | { type: 'dodge'; t: number; who: number; text: string; log: string }
   | { type: 'office'; t: number; id: OfficeDef['id']; title: string; affected: number[]; log: string }
+  | { type: 'lunchOut'; t: number; who: number[]; log: string }
+  | { type: 'lunchBack'; t: number; who: number; late: boolean; say: string; log: string }
+  | { type: 'lunchEnd'; t: number; log: string }
+  | { type: 'escape'; t: number; who: number; memo: string; log: string }
   | { type: 'finale'; t: number; log: string }
   | { type: 'end'; t: number; winner: number; endTime: number };
 
@@ -63,6 +75,10 @@ export const LOG_TAG: Record<GameEvent['type'], LogTag> = {
   catch: 'catch',
   dodge: 'try',
   office: 'event',
+  lunchOut: 'event',
+  lunchBack: 'think',
+  lunchEnd: 'event',
+  escape: 'leave',
   finale: 'event',
   end: 'event',
 };
@@ -114,6 +130,8 @@ export class Game {
       goneAt: null,
       memo: null,
       lastCatch: null,
+      lunchBack: null,
+      escapeAt: null,
     }));
     // Scale the per-person leave hazard so the expected time for everyone but one
     // to leave is roughly constant (~4.5h after 18:00) regardless of team size.
@@ -139,6 +157,28 @@ export class Game {
     const out: GameEvent[] = [];
     const t = this.t;
     const rng = this.rng;
+
+    // 0) 점심시간 — everyone heads out at 12:00 and (mostly) comes back around 13:00
+    if (t === LUNCH_START) out.push(this.startLunch());
+    if (t >= LUNCH_START && t <= LUNCH_END + 45) {
+      if (t === LUNCH_END) out.push({ type: 'lunchEnd', t, log: '점심시간 끝 — 오후 업무 시작' });
+      for (const p of this.people) {
+        if (p.state !== 'lunch') continue;
+        if (p.lunchBack === t) {
+          p.state = 'seated';
+          const late = t > LUNCH_END + 5;
+          const say = late ? rng.pick(LUNCH_LATE_LINES) : '';
+          out.push({ type: 'lunchBack', t, who: p.id, late, say, log: late ? `${p.name}, ${t - LUNCH_END}분 늦게 복귀. "${say}"` : '' });
+        } else if (p.escapeAt === t) {
+          const e = rng.pick(LUNCH_ESCAPES);
+          p.state = 'gone';
+          p.goneAt = t;
+          p.memo = e.memo;
+          out.push({ type: 'escape', t, who: p.id, memo: e.memo, log: `${p.name}, ${e.log}` });
+          if (this.checkEnd(out)) return out;
+        }
+      }
+    }
 
     // 1) 혼잣말 — ambience, from the start of the day
     if (rng.chance(0.07)) {
@@ -237,6 +277,28 @@ export class Game {
   }
 
   // ── internals ──────────────────────────────────────────
+
+  private startLunch(): GameEvent {
+    const rng = this.rng;
+    const here = this.people.filter((p) => p.state === 'seated' || p.state === 'packing');
+    // escapees: independent coin flips, but always leave at least two people in the game
+    const maxEscapes = Math.min(2, Math.max(0, here.length - 2));
+    const escapees = rng
+      .shuffle(here)
+      .filter(() => rng.chance(this.tuning.lunchEscape))
+      .slice(0, maxEscapes);
+    for (const p of here) {
+      p.state = 'lunch';
+      p.packMode = null;
+      if (escapees.includes(p)) {
+        p.lunchBack = null;
+        p.escapeAt = LUNCH_END + rng.int(15, 40);
+      } else {
+        p.lunchBack = LUNCH_END + (rng.chance(0.15) ? rng.int(8, 25) : rng.int(-4, 3));
+      }
+    }
+    return { type: 'lunchOut', t: this.t, who: here.map((p) => p.id), log: '점심시간! 전원 식사하러 출발' };
+  }
 
   private hazard(p: Person): number {
     const t = this.t;

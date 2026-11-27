@@ -11,11 +11,23 @@ export const FLAVORS: { id: Flavor; label: string }[] = [
 type W = Record<Flavor, number>;
 
 /** Per-flavor tuning knobs. */
-export const FLAVOR_TUNING: Record<Flavor, { catchPerMin: number; officePerMin: number }> = {
-  mild: { catchPerMin: 0.12, officePerMin: 0.004 },
-  spicy: { catchPerMin: 0.24, officePerMin: 0.009 },
-  rtl: { catchPerMin: 0.2, officePerMin: 0.006 },
+export const FLAVOR_TUNING: Record<Flavor, { catchPerMin: number; officePerMin: number; lunchEscape: number }> = {
+  mild: { catchPerMin: 0.12, officePerMin: 0.004, lunchEscape: 0.04 },
+  spicy: { catchPerMin: 0.24, officePerMin: 0.009, lunchEscape: 0.08 },
+  rtl: { catchPerMin: 0.2, officePerMin: 0.006, lunchEscape: 0.05 },
 };
+
+// ── 점심시간 ─────────────────────────────────────────────
+export const LUNCH_START = 12 * 60;
+export const LUNCH_END = 13 * 60;
+/** 점심 먹고 안 돌아온 사람 (memo, log suffix) */
+export const LUNCH_ESCAPES: { memo: string; log: string }[] = [
+  { memo: '점심 먹고 도망', log: '점심 먹으러 나가서 돌아오지 않았다' },
+  { memo: '오후 반차 (급)', log: '점심 먹다가 갑자기 반차를 올렸다' },
+  { memo: '외근 (아마도)', log: '"외근 다녀올게요" 메시지만 남기고 사라졌다' },
+  { memo: '병원 갑니다', log: '"병원 좀 다녀올게요"… 그리고 돌아오지 않았다' },
+];
+export const LUNCH_LATE_LINES = ['배불러…', '줄이 너무 길었어요', '커피 사오느라…', '식곤증 온다'];
 
 // ── 퇴근 시도 ─────────────────────────────────────────────
 export type AttemptId = 'pack' | 'bye' | 'pass' | 'laptop' | 'sneak' | 'taxi';
