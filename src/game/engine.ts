@@ -212,7 +212,7 @@ export class Game {
     // 2) 돌발 상황 — office-wide
     if (t >= this.officeCooldown && rng.chance(this.tuning.officePerMin)) {
       const left = this.remaining.length;
-      const options = OFFICE.filter((o) => t >= o.from && left >= o.minLeft);
+      const options = OFFICE.filter((o) => t >= o.from && (o.until == null || t < o.until) && left >= o.minLeft);
       if (options.length) {
         const def = rng.weighted(options, (o) => o.w[this.flavor]);
         out.push(...this.applyOffice(def));

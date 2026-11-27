@@ -94,12 +94,14 @@ export interface OfficeDef {
   desc: string;
   /** earliest game minute it can happen */
   from: number;
+  /** no longer happens from this game minute on (exclusive) */
+  until?: number;
   /** minimum people remaining for it to be eligible */
   minLeft: number;
   w: W;
 }
 export const OFFICE: OfficeDef[] = [
-  { id: 'meeting', title: '회의 연장', desc: '남은 전원 퇴근 지연', from: 15 * 60, minLeft: 2, w: { mild: 3, spicy: 3 } },
+  { id: 'meeting', title: '회의 연장', desc: '남은 전원 퇴근 지연', from: 15 * 60, until: 18 * 60, minLeft: 2, w: { mild: 3, spicy: 3 } },
   { id: 'food', title: '야식 도착', desc: '무작위 2명 잔류', from: 19 * 60, minLeft: 3, w: { mild: 2, spicy: 2 } },
   { id: 'rain', title: '비가 온다', desc: '모두의 퇴근 속도 절반', from: 14 * 60, minLeft: 2, w: { mild: 2, spicy: 2 } },
   { id: 'server', title: 'Perforce 서버 다운', desc: '일을 못 하니 무작위 3명 즉시 퇴근', from: 18 * 60, minLeft: 5, w: { mild: 1.5, spicy: 1.5 } },

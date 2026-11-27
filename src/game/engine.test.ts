@@ -68,6 +68,17 @@ describe('Game', () => {
   });
 });
 
+describe('office events', () => {
+  it('never extends a meeting from 18:00 on', () => {
+    for (const f of ['mild', 'spicy'] as const) {
+      for (let seed = 0; seed < 400; seed++) {
+        const ev = new Game(names(20), f, seed).runToEnd();
+        for (const e of ev) if (e.type === 'office' && e.id === 'meeting') expect(e.t).toBeLessThan(18 * 60);
+      }
+    }
+  });
+});
+
 describe('lunch', () => {
   it('everyone leaves at 12:00 and returns (or escapes) by 13:45', () => {
     let escapes = 0;
