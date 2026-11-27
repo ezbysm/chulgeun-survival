@@ -33,7 +33,7 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .window { position: relative; width: 344px; height: 184px; margin-bottom: 18px; }
 .window .win-frame { position: absolute; inset: 0; padding: 4px; transition: opacity var(--fade); }
 .clock-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 16px; }
-.logo-sign { margin-bottom: 4px; transition: filter var(--fade); }
+.logo-sign { margin-bottom: 6px; transition: filter var(--fade); }
 .night .logo-sign { filter: brightness(.8) saturate(.9); }
 .lights-out .logo-sign { filter: brightness(.5) saturate(.7); }
 .clock { background: var(--ink); border: 6px solid var(--clock-border); box-shadow: 0 0 0 4px var(--ink); padding: 14px 20px; font-family: 'Press Start 2P', monospace; font-size: 36px; letter-spacing: 2px; transition: border-color var(--fade), color .4s; }
@@ -191,3 +191,11 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .in-walker { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition-property: transform, opacity; transition-timing-function: linear; }
 .in-walker svg { overflow: visible; }
 @media (prefers-reduced-motion: reduce) { .door .gpanel { transition: none; } }
+
+/* elevator inside the lobby: cab, riders behind sliding cab doors */
+.door .cab { position: absolute; left: 22px; top: 28px; width: 44px; height: 80px; overflow: hidden; }
+.door .riders { position: absolute; inset: 0; }
+.door .edoor { position: absolute; top: 0; width: 22px; height: 80px; transition: transform .45s steps(6); }
+.door .edoor.l { left: 0; } .door .edoor.r { left: 22px; }
+.door.elev-open .edoor.l { transform: translateX(-20px); } .door.elev-open .edoor.r { transform: translateX(20px); }
+@media (prefers-reduced-motion: reduce) { .door .edoor { transition: none; } }

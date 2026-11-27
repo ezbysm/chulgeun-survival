@@ -359,7 +359,9 @@ export function doorLobby(night: boolean): string {
   // ceiling light and its pool
   s += rr(5, 0.5, 12, 1, '#fffbe8') + r(4, 1.5, 14, 1, '#fffbe8', night ? 0.25 : 0.35) + r(3, 2.5, 16, 1, '#fffbe8', night ? 0.12 : 0.18);
   // elevator: frame, doors, seam, floor indicator, call button
-  s += rr(4.5, 6, 13, 21, '#7a8498') + r(5.5, 7, 11, 20, '#b8c0d0') + r(5.5, 7, 0.5, 20, '#d8dde8') + r(10.75, 7, 0.5, 20, '#6e7a90') + r(11.25, 7, 0.5, 20, '#d8dde8') + r(16, 7, 0.5, 20, '#8a94a8');
+  // elevator frame and the lit cab behind its doors (the doors themselves are a separate sliding layer)
+  s += rr(4.5, 6, 13, 21, '#7a8498') + r(5.5, 7, 11, 20, '#d8c8a8') + r(5.5, 7, 11, 1, '#fffbe8') + r(6, 8, 10, 1, '#fffbe8', 0.4);
+  s += r(5.5, 8, 1, 19, '#c0ae8a') + r(15.5, 8, 1, 19, '#c0ae8a') + r(6.5, 16.5, 9, 0.5, '#f0e8d8') + r(6.5, 17, 9, 0.5, '#a8987a') + r(5.5, 24.5, 11, 2.5, '#8a7a5a') + r(5.5, 24.5, 11, 0.5, '#a8987a');
   s += rr(7.5, 3, 7, 2.5, '#1d1b2e') + r(8.5, 3.75, 1, 1, '#ff6a5a') + r(10, 3.75, 0.5, 1, '#ff6a5a') + r(11, 3.75, 1, 0.5, '#ff6a5a') + r(11, 4.25, 0.5, 0.5, '#ff6a5a') + r(13, 3.75, 0.5, 1, '#5cf08a');
   s += rr(18.5, 14, 2, 3.5, '#6e7a90') + rr(19, 14.5, 1, 1, '#ffcf3d') + r(19, 16, 1, 1, '#d8dde8');
   // skirting and tiled floor in perspective
@@ -370,6 +372,14 @@ export function doorLobby(night: boolean): string {
   // a lobby plant in the corner
   s += rr(1, 21, 3, 6, '#3e9e52') + r(1.5, 21.5, 1, 1, '#5cc46b') + rr(1, 24.5, 3, 2.5, '#c0573a');
   return `<svg width="88" height="136" viewBox="0 0 22 34">${s}</svg>`;
+}
+
+/** One elevator door leaf (5.5×20 units → 22×80 px). */
+export function elevatorDoor(side: 'l' | 'r'): string {
+  const meet = side === 'l' ? 5 : 0;
+  let s = r(0, 0, 5.5, 20, '#b8c0d0') + r(0, 0, 5.5, 0.5, '#d8dde8') + r(meet, 0, 0.5, 20, '#6e7a90') + r(side === 'l' ? 0 : 5, 0, 0.5, 20, '#d8dde8');
+  s += r(1, 2, 0.5, 14, '#ffffff', 0.35) + r(1.5, 2, 0.5, 6, '#ffffff', 0.2) + r(0, 19.5, 5.5, 0.5, '#8a94a8');
+  return `<svg width="22" height="80" viewBox="0 0 5.5 20">${s}</svg>`;
 }
 
 /** One glass panel (11×34 units). `side` decides where the meeting edge is. */
@@ -535,7 +545,7 @@ const GLYPHS: Record<string, string[]> = {
   i: ['#', '.', '#', '#', '#', '#', '#'],
   x: ['.....', '.....', '#...#', '.#.#.', '..#..', '.#.#.', '#...#'],
 };
-function word(text: string, x0: number, y0: number, color: string, shadow: string): [string, number] {
+function word(text: string, x0: number, y0: number, color: string): [string, number] {
   let s = '';
   let x = x0;
   for (const ch of text) {
@@ -547,7 +557,7 @@ function word(text: string, x0: number, y0: number, color: string, shadow: strin
     g.forEach((row, yy) =>
       [...row].forEach((c, xx) => {
         if (c !== '#') return;
-        s += r(x + xx + 0.5, y0 + yy + 0.5, 1, 1, shadow) + r(x + xx, y0 + yy, 1, 1, color);
+        s += r(x + xx + 0.5, y0 + yy + 0.5, 1, 1, '#3a1a10', 0.18) + r(x + xx, y0 + yy, 1, 1, color);
         // bold: thicken vertical strokes by half a unit
         s += r(x + xx + 0.5, y0 + yy, 0.5, 1, color);
       }),
@@ -559,23 +569,20 @@ function word(text: string, x0: number, y0: number, color: string, shadow: strin
 export function skLogo(): string {
   const RED = '#ea002c';
   const ORANGE = '#f47725';
-  const W = 58;
-  const H = 13;
+  const W = 50;
+  const H = 11;
   let s = '';
-  // plaque: outline, white acrylic, top light, bottom shade, standoff screws
-  s += rr(-0.5, -0.5, W + 1, H + 1, INK, 0.7) + r(0, 0, W, H, '#fbfaf6') + r(0.5, 0.5, W - 1, 0.5, '#ffffff') + r(0, H - 1, W, 1, '#e4e0d6') + r(W - 1, 0, 1, H, '#ece8de');
-  for (const [x, y] of [[1.5, 1.5], [W - 2.5, 1.5], [1.5, H - 2.5], [W - 2.5, H - 2.5]] as [number, number][]) s += rr(x, y, 1, 1, '#b8b0a0') + r(x + 0.25, y + 0.25, 0.5, 0.25, '#ffffff', 0.8);
   // happiness-wings symbol: a big red wing over a smaller orange one
-  const ox = 4;
-  const oy = 2;
+  const ox = 0;
+  const oy = 0;
   const wing = (rows: [number, number, number][], c: string, hi: string) =>
-    rows.map(([y, x, w]) => r(ox + x, oy + y, w, 0.5, c)).join('') + rows.slice(1, 3).map(([y, x]) => r(ox + x + 0.5, oy + y, 1, 0.5, hi)).join('');
+    rows.map(([y, x, w]) => r(ox + x + 0.5, oy + y + 0.5, w, 0.5, '#3a1a10', 0.18) + r(ox + x, oy + y, w, 0.5, c)).join('') + rows.slice(1, 3).map(([y, x]) => r(ox + x + 0.5, oy + y, 1, 0.5, hi)).join('');
   // upper wing sweeps up to a point on the right; lower wing tucks underneath, offset right
   s += wing([[0, 7, 1.5], [0.5, 5.5, 3.5], [1, 4, 5], [1.5, 2.5, 6], [2, 1.5, 6.5], [2.5, 1, 6.5], [3, 0.5, 6], [3.5, 0.5, 5], [4, 0.5, 3.5], [4.5, 1, 2]], RED, '#ff5a6e');
   s += wing([[4.5, 8, 1.5], [5, 6.5, 3.5], [5.5, 5, 5], [6, 4, 5.5], [6.5, 3.5, 5.5], [7, 3.5, 4.5], [7.5, 4, 3], [8, 4.5, 1.5]], ORANGE, '#ffa860');
   // wordmark
-  const [sk, x1] = word('SK', 15, 3, RED, '#f3c2c8');
-  const [hy] = word('hynix', x1 + 1.5, 3, ORANGE, '#f8d6bc');
+  const [sk, x1] = word('SK', 11, 1, RED);
+  const [hy] = word('hynix', x1 + 1.5, 1, ORANGE);
   s += sk + hy;
   return `<svg width="${W * 3}" height="${H * 3}" viewBox="0 0 ${W} ${H}" style="overflow:visible">${s}</svg>`;
 }
